@@ -793,7 +793,7 @@ Chiều 1: món chính, chủ bài gửi cho người nhận. Chiều 2: món đ
 - `POST /api/v1/requests/{id}/shipment` body `{mediaIds}`: bên gửi báo đã gửi và đính kèm ảnh biên nhận. Với Cho tặng, ảnh là tùy chọn (ảnh riêng tư, gắn bằng `MediaService.attachPrivate`, xem qua `GET /requests/{id}/media/{mediaId}`). Lần gửi đầu chuyển `LOGISTICS_CONFIRMED` sang `AWAITING_HANDOVER`. Đã gửi rồi thì `409 REQUEST_LEG_ALREADY_SHIPPED`, không có chiều để gửi thì `409 REQUEST_LEG_NOT_APPLICABLE`. Nếu bên nhận đang có đề nghị huỷ "chưa gửi hàng" cho đúng chiều này thì đề nghị tự rút. API bỏ qua trường `trackingCode` nếu ứng dụng cũ vẫn gửi lên.
 - `POST /requests/{id}/confirm-handover` khi Giao hàng nghĩa là "Tôi đã nhận được hàng" cho chiều mình nhận, chỉ sau khi chiều đó Đã gửi (`409 REQUEST_LEG_NOT_SHIPPED`). Hoàn tất khi mọi chiều cần có đều Đã nhận.
 - `handover-failed` với Cho tặng qua giao hàng, tính theo chiều người báo nhận: chiều Đã gửi, hoặc chiều kia đã Đã nhận, thì `DISPUTED` ngay (nội dung ghi món đồ của chiều giao hàng, bên kia có `response_window_hours` giờ giải trình). Chiều chưa gửi và chưa quá hạn gửi thì `409 REQUEST_SEND_DEADLINE_NOT_PASSED` ("Bên kia chưa gửi hàng, hạn gửi đến <ngày>"). Chiều chưa gửi và quá hạn gửi thì tạo đề nghị huỷ `COUNTERPART_NOT_SHIPPED`. Câu huỷ ghi rõ "Món <tên> đã được gửi, hai bên liên hệ để hoàn trả" khi chiều kia đã gửi.
-- `refuse-handover` dùng được cho bên nhận của mỗi chiều sau khi chiều đó Đã gửi. Với Trao đổi, bài của món người từ chối đã gửi cũng được giữ ẩn cho đến khi Admin xác minh việc hoàn trả. Món họ chưa gửi vẫn được mở lại.
+- `refuse-handover` dùng được cho bên nhận của mỗi chiều sau khi chiều đó Đã gửi. Với Trao đổi, bài của món người từ chối đã gửi cũng được giữ ẩn đến khi chủ món xác nhận nhận lại. Món họ chưa gửi vẫn được mở lại.
 - Với Cho tặng qua giao hàng và lịch cũ đang chuyển tiếp, hạn gửi = ngày gửi dự kiến cộng `shipping_send_deadline_days` (mặc định 3), trả ở `sendDeadlineAt`.
 - Với Cho tặng qua giao hàng, tác vụ tự ghi nhận đã nhận sau `auto_confirm_days_shipping` ngày kể từ lúc gửi. Chưa gửi và quá hạn gửi cộng `confirmed_stale_cancel_days` ngày thì tự huỷ.
 
@@ -801,10 +801,16 @@ Chiều 1: món chính, chủ bài gửi cho người nhận. Chiều 2: món đ
 
 - Gọi `schedule`, `confirm-logistics`, `reschedule` hoặc `reschedule/accept` để đề xuất hay chốt lịch. Máy chủ kiểm tra mọi ngày theo múi giờ Việt Nam, mặc định 08:30–12:00 hoặc 13:30–17:00, cách hiện tại ít nhất 60 phút. Khi chốt lịch, áp dụng lại quy tắc theo loại hiện tại của giao dịch. Sai khung giờ trả `400 REQUEST_EXCHANGE_SHIPPING_HOURS`, sát giờ trả `400 REQUEST_EXCHANGE_SHIPPING_TOO_SOON`.
 - `POST /requests/{id}/shipment` yêu cầu `mediaIds` chứa ít nhất một ảnh biên nhận hợp lệ. Thiếu ảnh trả `400 REQUEST_SHIPMENT_RECEIPT_REQUIRED`. Sau khi chốt lịch, chỉ chấp nhận từ `exchangeShippingWindowStart` đến trước `sendDeadlineAt` (giờ hẹn). Ngoài khung trả `409 REQUEST_EXCHANGE_SHIPPING_WINDOW_CLOSED`. Ảnh riêng tư xem qua chi tiết giao dịch và API ảnh hiện có.
-- Tác vụ chạy mỗi 5 phút, nhắc khi mở khung và xử lý lúc đến hạn. Cả hai đã gửi tiếp tục giao nhận. Cả hai chưa gửi thì huỷ và mở lại hai bài. Chỉ một bên gửi thì huỷ giao dịch, giữ ẩn hai bài và mở hồ sơ sự cố cho bên còn lại. Bài bên đã gửi đủ điều kiện tự mở sau 24 giờ kể từ lúc huỷ. Xem [cách xử lý hồ sơ](report.md#sự-cố-do-hết-khung-gửi-của-trao-đổi-qua-giao-hàng).
+- Tác vụ chạy mỗi 5 phút, nhắc khi mở khung và xử lý lúc đến hạn. Cả hai đã gửi tiếp tục giao nhận. Cả hai chưa gửi thì huỷ và mở lại hai bài. Chỉ một bên gửi thì huỷ giao dịch, giữ ẩn hai bài và mở hồ sơ sự cố cho bên còn lại. Bài của bên đã gửi vẫn ẩn cho đến khi chủ món xác nhận nhận lại. Xem [cách xử lý hồ sơ](report.md#sự-cố-do-hết-khung-gửi-của-trao-đổi-qua-giao-hàng).
 - Khi giao dịch đang diễn ra và có lượt gửi, `handover-failed` mở tranh chấp. Tác vụ xử lý quá giờ chỉ chạy với giao dịch đang chờ gửi hoặc chờ giao nhận.
 - Chỉ tự hoàn tất khi đã gửi cả hai chiều, có đúng một lượt xác nhận nhận hàng và không có báo cáo. Tính 7 ngày mặc định từ mốc muộn nhất của hai lượt gửi và lượt nhận đầu tiên.
 - Migration dùng khung mới cho lịch cũ đang diễn ra, còn ít nhất 1 tiếng chuẩn bị và nằm trong giờ hợp lệ. Lịch cũ còn lại giữ xác nhận đã có, tiếp tục nộp ảnh và xác nhận theo hạn gửi cũ cho đến khi có lịch mới hợp lệ. Không mở khiếu nại hồi tố chỉ vì thiếu xác nhận trong khung chưa áp dụng.
+
+### Xác nhận hoàn trả sau khi huỷ giao dịch giao hàng
+
+- `POST /api/v1/requests/{id}/confirm-return` không cần nội dung. Chủ món xác nhận đã nhận lại món mình gửi. Máy chủ xác định chiều gửi theo người gọi và kiểm tra giao dịch đã huỷ, món đã gửi và bài đang được giữ ẩn cho đúng giao dịch.
+- Trả `RequestResponse` với `awaitingShipmentReturn: false` khi mở lại thành công. Trả `409 REQUEST_RETURN_NOT_AVAILABLE` nếu sai chiều, đã xử lý, bài còn bị giữ vì báo cáo hoặc không đủ điều kiện. Người ngoài giao dịch nhận `403 REQUEST_FORBIDDEN`.
+- `awaitingShipmentReturn` cho biết bài của người xem đang chờ xác nhận hoàn trả. Mốc tự mở chỉ áp dụng cho món chưa gửi sau khi quản trị viên bác khiếu nại hết khung gửi. Món đã đổi chủ vẫn ẩn.
 
 ## 19. Các trường mới của RequestResponse (JSON phẳng)
 

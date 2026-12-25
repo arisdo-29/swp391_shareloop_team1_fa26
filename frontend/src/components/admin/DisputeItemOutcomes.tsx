@@ -29,7 +29,9 @@ export function DisputeItemOutcomes({ rows, choices, onChange, disabled }: Dispu
               <div>
                 <p className="font-semibold">{row.title}</p>
                 <p className="text-xs text-text-secondary">
-                  Của {row.ownerName}. Món nằm ở chỗ {row.holderName} nếu đã được trao.
+                  Của {row.ownerName}. {row.shipped && !row.legReceived
+                    ? 'Đã gửi, chưa xác định ai đang giữ món.'
+                    : `Món nằm ở chỗ ${row.holderName} nếu đã được trao.`}
                 </p>
               </div>
               <Select
@@ -40,11 +42,15 @@ export function DisputeItemOutcomes({ rows, choices, onChange, disabled }: Dispu
               >
                 {(Object.keys(itemChoiceLabels) as ItemChoice[]).map((value) => (
                   <option key={value} value={value}>
-                    {itemChoiceLabels[value]}
+                    {value === 'REOPEN' && row.shipped ? 'Mở lại sau khi nhận lại món' : itemChoiceLabels[value]}
                   </option>
                 ))}
               </Select>
-              <p className="text-xs leading-5 text-text-secondary">{itemChoiceConsequences[choice]}</p>
+              <p className="text-xs leading-5 text-text-secondary">
+                {choice === 'REOPEN' && row.shipped
+                  ? 'Bài vẫn ẩn đến khi chủ món xác nhận đã nhận lại và bài đủ điều kiện hiển thị.'
+                  : itemChoiceConsequences[choice]}
+              </p>
             </div>
           </div>
         );

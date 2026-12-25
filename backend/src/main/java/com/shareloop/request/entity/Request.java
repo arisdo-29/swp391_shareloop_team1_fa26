@@ -180,9 +180,8 @@ public class Request extends BaseEntity {
         clearReschedule();
     }
 
-    public void recordExchangeShippingTimeout(int unsentLeg, Instant senderReopenAt) {
+    public void recordExchangeShippingTimeout(int unsentLeg) {
         exchangeShippingUnsentLeg = (short) unsentLeg;
-        scheduleExchangeItemReopen(unsentLeg == 1 ? 2 : 1, senderReopenAt);
     }
 
     public Instant exchangeItemReopenAt(int leg) {

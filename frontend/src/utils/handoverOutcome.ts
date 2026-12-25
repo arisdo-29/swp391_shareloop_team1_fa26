@@ -68,7 +68,7 @@ export function refuseHandoverConsequence(request: RequestResponse, viewerIsDono
   const outbound = shippingLegs(request).find((leg) => viewerSendsLeg(leg, viewerIsDonor));
   if (!outbound) return outcome;
   if (outbound.shippedAt) {
-    return `${outcome} Bài của món bạn đã gửi được giữ ẩn để Admin kiểm tra việc hoàn trả.`;
+    return `${outcome} Bài của món bạn đã gửi được giữ ẩn đến khi bạn xác nhận đã nhận lại.`;
   }
   return `${outcome} Bài của món bạn chưa gửi được mở lại.`;
 }

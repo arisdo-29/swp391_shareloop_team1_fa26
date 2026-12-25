@@ -362,6 +362,7 @@ export function AdminTransactionDetail() {
           row={{
             id: detail.id,
             itemTitle: detail.item.title,
+            deliveryMethod: detail.deliveryMethod,
             donorName: detail.donor?.name ?? null,
             receiverName: detail.receiver.name,
           }}

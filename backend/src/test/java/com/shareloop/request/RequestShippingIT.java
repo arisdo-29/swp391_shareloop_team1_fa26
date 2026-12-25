@@ -177,13 +177,17 @@ class RequestShippingIT extends IntegrationTest {
                 .isFalse();
         assertThat(jdbc.queryForObject("SELECT is_active FROM items WHERE id = ?", Boolean.class, offeredId))
                 .isEqualTo(!otherItemShipped);
-        assertThat(jdbc.queryForObject("SELECT hidden_by_admin FROM items WHERE id = ?", Boolean.class, offeredId))
-                .isEqualTo(otherItemShipped);
+        assertThat(jdbc.queryForObject(
+                        "SELECT exchange_shipping_hold_request_id FROM items WHERE id = ?", Long.class, offeredId))
+                .isEqualTo(otherItemShipped ? requestId : null);
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isConflict());
+        assertThat(isItemActive(itemId)).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void exchangeTimeout_cancelsAndHandlesBothReopenSchedulesAfterAdminDecision(boolean upheld) throws Exception {
+    void exchangeTimeout_onlyReopensShippedItemAfterReturnConfirmation(boolean upheld) throws Exception {
         long donorId = insertUser("Donor");
         long receiverId = insertUser("Receiver");
         long itemId = insertItem(donorId, "SWAP");
@@ -220,7 +224,11 @@ class RequestShippingIT extends IntegrationTest {
                 cancelledAt.plus(24, ChronoUnit.HOURS).minusSeconds(1));
         assertThat(isItemActive(itemId)).isFalse();
         deadlineJobService.processExchangeShipping(cancelledAt.plus(24, ChronoUnit.HOURS));
-        assertThat(isItemActive(itemId)).isTrue();
+        assertThat(isItemActive(itemId)).isFalse();
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId)
+                        .header("Authorization", token(receiverId)))
+                .andExpect(status().isConflict());
+        assertThat(isItemActive(itemId)).isFalse();
         assertThat(isItemActive(offeredId)).isFalse();
 
         jdbc.update("UPDATE reports SET response_due_at = now() - interval '1 hour' WHERE id = ?", reportId);
@@ -237,9 +245,50 @@ class RequestShippingIT extends IntegrationTest {
         assertThat(isItemActive(offeredId)).isFalse();
 
         deadlineJobService.processExchangeShipping(Instant.now().plus(25, ChronoUnit.HOURS));
+        assertThat(isItemActive(itemId)).isFalse();
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.awaitingShipmentReturn").value(false));
+        assertThat(isItemActive(itemId)).isTrue();
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isConflict());
         assertThat(isItemActive(offeredId)).isEqualTo(!upheld);
         assertThat(jdbc.queryForObject("SELECT hidden_by_admin FROM items WHERE id = ?", Boolean.class, offeredId))
                 .isEqualTo(upheld);
+    }
+
+    @Test
+    void adminCancellation_onlyOwnerOfShippedOfferCanConfirmReturn() throws Exception {
+        long donorId = insertUser("Donor");
+        long receiverId = insertUser("Receiver");
+        long itemId = insertItem(donorId, "SWAP");
+        long offeredId = insertItem(receiverId, "SWAP");
+        long requestId = createSwapRequest(itemId, offeredId, donorId, receiverId);
+        propose(requestId, receiverId, "12 Lê Lợi");
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-logistics", requestId)
+                        .header("Authorization", token(donorId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scheduleRevision\":1,\"agreeToWaiver\":true,\"shippingAddress\":\"34 Trần Phú\"}"))
+                .andExpect(status().isOk());
+        ship(requestId, receiverId);
+        long adminId = insertUser("Admin");
+        mockMvc.perform(post("/api/v1/admin/requests/{id}/cancel", requestId)
+                        .header("Authorization", "Bearer " + jwtService.issue(adminId, true))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Hai bên không thể tiếp tục giao dịch\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(isItemActive(itemId)).isTrue();
+        assertThat(isItemActive(offeredId)).isFalse();
+        mockMvc.perform(get("/api/v1/requests/{id}", requestId).header("Authorization", token(receiverId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.awaitingShipmentReturn").value(true));
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-return", requestId)
+                        .header("Authorization", token(receiverId)))
+                .andExpect(status().isOk());
+        assertThat(isItemActive(offeredId)).isTrue();
     }
 
     private String requestStatus(long requestId) {
