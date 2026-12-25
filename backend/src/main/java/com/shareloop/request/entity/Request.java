@@ -589,6 +589,11 @@ public class Request extends BaseEntity {
         return isShipping() ? !isAnyLegShipped() : isBeforeMeetingTime(now);
     }
 
+    /** Sau khi bác khiếu nại, hai bên có thể hẹn lại dù giờ gặp cũ đã qua. */
+    public boolean isResumedAfterMeeting() {
+        return !isShipping() && resumedAt != null && meetingTime != null && !resumedAt.isBefore(meetingTime);
+    }
+
     /** GN-12: người gửi một chiều báo đã gửi. Lần gửi đầu chuyển sang AWAITING_HANDOVER. */
     public void markShipped(boolean isDonor, Instant now) {
         if (!isShipping() || !isHandoverOpen()) {
@@ -746,7 +751,7 @@ public class Request extends BaseEntity {
      */
     public void proposeReschedule(Long proposerId, Instant newTime, String newPlace, Instant now, int maxCount) {
         boolean someoneCompleted = this.donorHandoverAt != null || this.receiverHandoverAt != null;
-        if (!isHandoverOpen() || someoneCompleted || !isBeforeHandoverStart(now)) {
+        if (!isHandoverOpen() || (!isResumedAfterMeeting() && (someoneCompleted || !isBeforeHandoverStart(now)))) {
             throw new BusinessException(RequestErrorCode.REQUEST_RESCHEDULE_NOT_ALLOWED);
         }
         if (hasPendingCancelRequest()) {
@@ -767,6 +772,12 @@ public class Request extends BaseEntity {
     /** GN-11: bên kia đồng ý thì đổi lịch, liên hệ vẫn mở, hai bên không phải cam kết lại. Tăng bộ đếm. */
     public void acceptReschedule(Long accepterId) {
         requirePendingReschedule(accepterId);
+        if (isResumedAfterMeeting() && status == RequestStatus.AWAITING_HANDOVER) {
+            // Xác nhận của lần gặp cũ không áp dụng cho lịch mới.
+            transitionTo(RequestStatus.LOGISTICS_CONFIRMED);
+            donorHandoverAt = null;
+            receiverHandoverAt = null;
+        }
         this.meetingTime = this.rescheduleMeetingTime;
         if (this.rescheduleMeetingPlace != null) {
             this.meetingPlace = this.rescheduleMeetingPlace;
@@ -822,7 +833,8 @@ public class Request extends BaseEntity {
      *     (khi đó phải đi đường khiếu nại), REQUEST_CANCEL_REQUEST_PENDING khi đã có đề nghị đang chờ
      */
     public void requestCancel(Long requesterId, boolean isDonor, CancelRequestCode code, String reason, Instant now) {
-        if (!isHandoverOpen() || hasConfirmedHandover(isDonor) || hasOtherPartyConfirmedHandover(isDonor)) {
+        boolean confirmed = hasConfirmedHandover(isDonor) || hasOtherPartyConfirmedHandover(isDonor);
+        if (!isHandoverOpen() || (confirmed && !isResumedAfterMeeting())) {
             throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
         }
         if (hasPendingCancelRequest()) {
@@ -902,6 +914,17 @@ public class Request extends BaseEntity {
         if (this.status != RequestStatus.DISPUTED || this.cancelRequestedBy == null || isCancelRequestAccusation()) {
             throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
         }
+        resumeInPerson(now);
+    }
+
+    public void resumeAfterUnverifiedHandover(Instant now) {
+        if (status != RequestStatus.DISPUTED || isShipping()) {
+            throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
+        }
+        resumeInPerson(now);
+    }
+
+    private void resumeInPerson(Instant now) {
         boolean someoneConfirmed = this.donorHandoverAt != null || this.receiverHandoverAt != null;
         transitionTo(someoneConfirmed ? RequestStatus.AWAITING_HANDOVER : RequestStatus.LOGISTICS_CONFIRMED);
         clearCancelRequest();

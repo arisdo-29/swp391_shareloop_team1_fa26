@@ -82,6 +82,14 @@ export function HandoverCard({
       <h2 id="handover-title" className="section-title">
         Giao nhận
       </h2>
+      {request.resumedAfterMeeting && !hasPendingCancel && !request.rescheduleProposedAt && (
+        <div className="space-y-2">
+          <Alert tone="warning">Hai bên có thể xác nhận giao nhận hoặc đề nghị hẹn lại ở mục Lịch giao nhận.</Alert>
+          <Button variant="outline" disabled={submitting} onClick={onOpenCancelRequest}>
+            Đề nghị huỷ giao dịch
+          </Button>
+        </div>
+      )}
       {hasPendingCancel ? (
         <CancelRequestPanel
           request={request}

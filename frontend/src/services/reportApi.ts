@@ -203,6 +203,7 @@ export const reportApi = {
       decision: ReportDecision;
       note?: string;
       deliberateFalseReport?: boolean;
+      handoverVerified?: boolean;
       itemOutcomes?: { itemId: number; choice: 'REOPEN' | 'HIDE' | 'TRANSFERRED' }[];
       // Chỉ khi chấp thuận khiếu nại đề nghị huỷ không tố ai: bên bị trừ 1 sao, bỏ trống thì không trừ ai
       penalizedUserId?: number;

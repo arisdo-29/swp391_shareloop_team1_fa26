@@ -48,8 +48,7 @@ export function ReschedulePanel({ request, currentUserId, partnerName, onUpdated
   const canPropose =
     !pending &&
     !request.cancelRequestedAt &&
-    !someoneCompleted &&
-    beforeHandoverStart &&
+    (request.resumedAfterMeeting || (!someoneCompleted && beforeHandoverStart)) &&
     remaining > 0;
 
   const run = async (action: () => Promise<RequestResponse>) => {

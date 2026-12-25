@@ -7,7 +7,7 @@ Người sở hữu: BE3 (@dwargon73-sketch).
 
 ---
 
-## Vòng đời trạng thái (17 cạnh hợp lệ)
+## Vòng đời trạng thái (18 cạnh hợp lệ)
 
 Mọi đổi trạng thái đi qua `RequestStatus.canTransition`; cạnh không có trong bảng trả `409 REQUEST_INVALID_STATE_TRANSITION`.
 
@@ -26,10 +26,11 @@ Mọi đổi trạng thái đi qua `RequestStatus.canTransition`; cạnh không 
 | `AWAITING_HANDOVER` | `COMPLETED` | Gặp trực tiếp: bên còn lại bấm hoàn tất, hoặc job tự hoàn tất sau `auto_confirm_days`. Giao hàng: mọi chiều đã Đã nhận (bên nhận bấm, hoặc job tự ghi nhận chiều đã gửi sau `auto_confirm_days_shipping` ngày kể từ lúc gửi) |
 | `AWAITING_HANDOVER` | `DISPUTED` | `POST /requests/{id}/handover-failed` khi bên kia đã bấm hoàn tất hoặc chiều của mình đã Đã gửi (sự cố giao nhận, chờ Admin xác minh), hoặc job mở khi một chiều Giao hàng đã nhận mà chiều kia không được gửi quá hạn |
 | `AWAITING_HANDOVER` | `CANCELLED` | Bên kia đồng ý hoặc im lặng quá hạn trước đề nghị huỷ, `POST /requests/{id}/refuse-handover` (từ chối nhận), Admin huỷ, khoá tài khoản |
-| `DISPUTED` | `COMPLETED` | Admin bác bỏ (`DISMISS`) khiếu nại sự cố giao nhận hoặc khiếu nại có tố bên kia (không đến, chưa gửi hàng, không liên hệ được): việc giao nhận được công nhận đã diễn ra |
+| `DISPUTED` | `COMPLETED` | Quản trị viên bác khiếu nại gặp trực tiếp và xác nhận `handoverVerified: true`, hoặc giao hàng đã ghi nhận đủ các chiều nhận |
 | `DISPUTED` | `CANCELLED` | Admin chấp nhận khiếu nại (`UPHOLD`), hoặc Admin huỷ giao dịch kẹt. Admin chọn cách xử lý từng món: Mở lại, Ẩn hoặc Đã đổi chủ (GN-14, xem `report.md`) |
 | `DISPUTED` | `LOGISTICS_CONFIRMED` | Cạnh 16: Admin **bác** khiếu nại sinh ra từ đề nghị huỷ **không tố ai** (`BUSY`, `NO_LONGER_NEEDED`, `OTHER`). Giao dịch tiếp tục, xoá đề nghị huỷ (`Request.resumeAfterRejectedCancel`) |
-| `DISPUTED` | `AWAITING_HANDOVER` | Cạnh 17: như cạnh 16 khi đã có bên bấm hoàn tất hoặc đã nhận hàng trước khi sang tranh chấp |
+| `DISPUTED` | `AWAITING_HANDOVER` | Giao dịch tiếp tục khi đã có một bên xác nhận hoặc có chiều hàng đã gửi |
+| `AWAITING_HANDOVER` | `LOGISTICS_CONFIRMED` | Sau khi bác khiếu nại gặp trực tiếp, hai bên đồng ý hẹn lại. Xác nhận giao nhận của lịch cũ được xoá |
 
 `COMPLETED`, `REJECTED`, `CANCELLED` là trạng thái cuối. Từ chối nhận không bao giờ đi qua `DISPUTED`: việc trao đồ không
 xảy ra nên giao dịch huỷ ngay, Admin chỉ kết luận ai có lỗi qua báo cáo vi phạm (21/11/2026). `DISPUTED` dùng cho
@@ -483,7 +484,7 @@ Nút "Giao nhận không thành công" (GN-06, GN-07, GN-12). Luật 23/11/2026 
   - Bên kia **chưa** bấm: tạo đề nghị huỷ (mục 16). Giao dịch giữ nguyên trạng thái, bên kia nhận `CANCEL_REQUESTED` và có `cancel_request_response_hours` giờ để Đồng ý hoặc Không đồng ý. Đồng ý hoặc im lặng thì `CANCELLED` không phạt ai. Không đồng ý thì `DISPUTED`.
   - Bên kia **đã** bấm (Giao hàng: chiều của người báo đã Đã gửi hoặc chiều kia đã nhận): `DISPUTED` ngay, mở khiếu nại `NO_SHOW` qua module report trong cùng transaction (xem `report.md`). Bên kia nhận `DISPUTE_OPENED` và có 48 giờ giải trình. Job tự hoàn tất chỉ xử lý `AWAITING_HANDOVER` nên bỏ qua giao dịch `DISPUTED`.
 - **Khi bên kia không đồng ý đề nghị huỷ** (`POST /cancel-request/reject`), khiếu nại mở ra phụ thuộc mã lý do của người đề nghị, và bên từ chối **không bao giờ bị trừ sao chỉ vì từ chối**:
-  - `COUNTERPART_NO_SHOW`, `COUNTERPART_NOT_SHIPPED`, `CANNOT_CONTACT` (tố bên kia): khiếu nại lý do `NO_SHOW`, người đề nghị là người khiếu nại. Admin chấp thuận thì trừ 1 sao bên bị tố. Admin bác thì giao dịch được công nhận hoàn tất.
+  - `COUNTERPART_NO_SHOW`, `COUNTERPART_NOT_SHIPPED`, `CANNOT_CONTACT` (tố bên kia): khiếu nại lý do `NO_SHOW`, người đề nghị là người khiếu nại. Admin chấp thuận thì trừ 1 sao bên bị tố. Khi bác, kết quả giao nhận phụ thuộc `handoverVerified` với gặp trực tiếp và số chiều đã nhận với giao hàng.
   - `BUSY`, `NO_LONGER_NEEDED`, `OTHER` (không tố ai): khiếu nại lý do chung `OTHER`. Admin chấp thuận thì huỷ giao dịch, mặc định **không trừ sao ai**, hoặc chọn rõ một bên bị trừ qua `penalizedUserId` (`report.md`). Admin bác thì giao dịch **tiếp tục** (`DISPUTED` về `LOGISTICS_CONFIRMED` hoặc `AWAITING_HANDOVER`), xoá đề nghị huỷ, hai bên nhận `TRANSACTION_RESUMED`.
 - **Thành công:** `200 OK`, trả về `RequestResponse` (`status` giữ nguyên khi tạo đề nghị, hoặc `DISPUTED`).
 - **Lỗi:**
@@ -779,6 +780,8 @@ Cột: `cancel_requested_by`, `cancel_requested_at`, `cancel_request_code`, `can
 - Khi đồng ý dời lịch, máy chủ kiểm tra cả hạn phản hồi lẫn thời điểm mới. Nếu một trong hai mốc đã đến hoặc đã qua, trả `409 REQUEST_RESCHEDULE_EXPIRED` và giữ lịch cũ.
 - Cột: `reschedule_proposed_by`, `reschedule_proposed_at`, `reschedule_meeting_time`, `reschedule_meeting_place`, `reschedule_count`.
 - **Giao dịch kẹt (GN-12)**: Gặp trực tiếp qua giờ hẹn 24 giờ mà chưa ai bấm gì thì nhắc cả hai một lần (`HANDOVER_STALE_REMINDER`), qua `confirmed_stale_cancel_days` ngày (mặc định 3) thì tự huỷ, không phạt, nhả bài, báo hai bên. Giao hàng tính từ hạn gửi, xem mục 18.
+
+Khi giao dịch gặp trực tiếp tiếp tục sau khi bác khiếu nại và giờ hẹn cũ đã qua, `resumedAfterMeeting` là `true`. Hai bên có thể đề nghị huỷ hoặc dời lịch theo số lần còn lại. Hạn trả lời đề nghị dời lịch tính từ lúc đề xuất theo `cancel_request_response_hours`. Khi chốt giờ mới, trường này trở về `false`.
 
 ## 18. Giao hàng hai chiều (GN-12)
 

@@ -1201,7 +1201,11 @@ public class ReportService {
                 && report.getTargetType() == TargetType.REQUEST
                 && report.getRequestId() != null) {
             requestService.resolveDisputedRequest(
-                    report.getRequestId(), decision == ReportDecision.UPHOLD, adminId, request.itemOutcomes());
+                    report.getRequestId(),
+                    decision == ReportDecision.UPHOLD,
+                    adminId,
+                    request.itemOutcomes(),
+                    request.handoverVerified());
         }
 
         notifyConcluded(report, decision, note, about);

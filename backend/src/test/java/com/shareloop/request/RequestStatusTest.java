@@ -19,11 +19,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Unit test kiểm thử toàn diện máy trạng thái RequestStatus (SRS mục 3.9; Spike S8; Issue #127).
- * Kiểm tra đầy đủ 17 mũi tên hợp lệ và toàn bộ các chuyển trạng thái không hợp lệ trong ma trận 81 ô.
+ * Kiểm tra đầy đủ 18 mũi tên hợp lệ và toàn bộ các chuyển trạng thái không hợp lệ trong ma trận 81 ô.
  */
 class RequestStatusTest {
 
-    // Tập hợp 17 mũi tên hợp lệ theo sơ đồ vòng đời Request (SRS mục 3.9)
+    // Tập hợp 18 mũi tên hợp lệ theo sơ đồ vòng đời Request (SRS mục 3.9)
     private static final Set<String> VALID_TRANSITION_KEYS = Set.of(
             "PENDING->RESERVED",
             "PENDING->REJECTED",
@@ -36,6 +36,7 @@ class RequestStatusTest {
             "LOGISTICS_CONFIRMED->CANCELLED",
             // Cạnh thứ 15: chỉ dành cho "không đồng ý đề nghị huỷ" (GN-06)
             "LOGISTICS_CONFIRMED->DISPUTED",
+            "AWAITING_HANDOVER->LOGISTICS_CONFIRMED",
             "AWAITING_HANDOVER->COMPLETED",
             "AWAITING_HANDOVER->DISPUTED",
             "AWAITING_HANDOVER->CANCELLED",
@@ -85,6 +86,10 @@ class RequestStatusTest {
                         RequestStatus.AWAITING_HANDOVER,
                         RequestStatus.COMPLETED,
                         "Cả hai bên xác nhận hoặc tự hoàn tất sau 3 ngày (GN-06, GN-08, GN-09)"),
+                Arguments.of(
+                        RequestStatus.AWAITING_HANDOVER,
+                        RequestStatus.LOGISTICS_CONFIRMED,
+                        "Hai bên đồng ý hẹn lại sau khi quản trị viên chưa xác minh được giao nhận"),
                 Arguments.of(
                         RequestStatus.AWAITING_HANDOVER,
                         RequestStatus.DISPUTED,
@@ -229,7 +234,7 @@ class RequestStatusTest {
 
         @ParameterizedTest(name = "[{index}] {0} -> {1}: {2}")
         @MethodSource("com.shareloop.request.RequestStatusTest#provideValidTransitions")
-        @DisplayName("Tất cả 17 mũi tên hợp lệ đều trả về true")
+        @DisplayName("Tất cả 18 mũi tên hợp lệ đều trả về true")
         void allValidTransitionsReturnTrue(RequestStatus from, RequestStatus to, String description) {
             assertThat(RequestStatus.canTransition(from, to))
                     .as("Chuyển từ %s sang %s phải hợp lệ (%s)", from, to, description)
@@ -243,7 +248,7 @@ class RequestStatusTest {
 
         @ParameterizedTest(name = "[{index}] {0} -> {1} phải bị từ chối")
         @MethodSource("com.shareloop.request.RequestStatusTest#provideInvalidTransitions")
-        @DisplayName("Tất cả 64 ô không hợp lệ (gồm 9 ô chuyển sang chính nó) đều trả về false")
+        @DisplayName("Tất cả 63 ô không hợp lệ (gồm 9 ô chuyển sang chính nó) đều trả về false")
         void allInvalidTransitionsReturnFalse(RequestStatus from, RequestStatus to) {
             assertThat(RequestStatus.canTransition(from, to))
                     .as("Chuyển từ %s sang %s không hợp lệ và phải trả về false", from, to)
@@ -251,7 +256,7 @@ class RequestStatusTest {
         }
 
         @Test
-        @DisplayName("Tổng số mũi tên hợp lệ phải đúng bằng 17 và số ô không hợp lệ là 64")
+        @DisplayName("Tổng số mũi tên hợp lệ phải đúng bằng 18 và số ô không hợp lệ là 63")
         void transitionMatrixTotals() {
             int validCount = 0;
             int invalidCount = 0;
@@ -264,10 +269,10 @@ class RequestStatusTest {
                     }
                 }
             }
-            assertThat(validCount).as("Số mũi tên hợp lệ phải đúng bằng 17").isEqualTo(17);
+            assertThat(validCount).as("Số mũi tên hợp lệ phải đúng bằng 18").isEqualTo(18);
             assertThat(invalidCount)
-                    .as("Số ô không hợp lệ phải đúng bằng 81 - 17 = 64")
-                    .isEqualTo(64);
+                    .as("Số ô không hợp lệ phải đúng bằng 81 - 18 = 63")
+                    .isEqualTo(63);
         }
     }
 

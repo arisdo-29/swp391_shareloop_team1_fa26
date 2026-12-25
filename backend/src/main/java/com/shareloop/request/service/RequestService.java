@@ -1288,7 +1288,7 @@ public class RequestService {
         boolean isDonor = requireParty(request, item, currentUserId);
         Instant now = Instant.now();
         // Từ giờ hẹn trở đi (Giao hàng: từ khi có chiều Đã gửi) hai bên dùng "Giao nhận không thành công"
-        if (!request.isBeforeHandoverStart(now)) {
+        if (!request.isBeforeHandoverStart(now) && !request.isResumedAfterMeeting()) {
             throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
         }
         if (!requestDto.code().isAllowedBeforeMeeting()) {
@@ -1704,6 +1704,7 @@ public class RequestService {
                 || request.getStatus() != RequestStatus.LOGISTICS_CONFIRMED
                 || request.getMeetingTime() == null
                 || request.hasPendingCancelRequest()
+                || request.hasPendingReschedule()
                 || request.getExchangeShippingWindowStart() != null
                 || staleThreshold(request, staleDays).isAfter(now)) {
             return false;
@@ -2319,8 +2320,12 @@ public class RequestService {
      */
     @Transactional
     public boolean resolveDisputedRequest(
-            long requestId, boolean upheld, Long adminId, List<ItemDisputeOutcome> itemOutcomes) {
-        Request request = requestRepository.findById(requestId).orElse(null);
+            long requestId,
+            boolean upheld,
+            Long adminId,
+            List<ItemDisputeOutcome> itemOutcomes,
+            Boolean handoverVerified) {
+        Request request = requestRepository.findByIdForUpdate(requestId).orElse(null);
         if (request == null || request.getStatus() != RequestStatus.DISPUTED) {
             return false;
         }
@@ -2344,6 +2349,17 @@ public class RequestService {
                     request,
                     "TRANSACTION_RESUMED",
                     "Admin đã xem xét đề nghị huỷ và không chấp thuận. Giao dịch tiếp tục theo lịch đã chốt.");
+            return true;
+        } else if (!request.isShipping() && handoverVerified == null) {
+            throw new BusinessException(RequestErrorCode.REQUEST_HANDOVER_VERIFICATION_REQUIRED);
+        } else if (!request.isShipping() && Boolean.FALSE.equals(handoverVerified)) {
+            request.resumeAfterUnverifiedHandover(Instant.now());
+            requestRepository.save(request);
+            notifyBothParties(
+                    request,
+                    "TRANSACTION_RESUMED",
+                    "Quản trị viên chưa xác minh được việc giao nhận. Hai bên có thể xác nhận giao nhận,"
+                            + " đề nghị hẹn lại hoặc đề nghị huỷ giao dịch.");
             return true;
         } else {
             request.completeAfterDispute(Instant.now());

@@ -70,7 +70,8 @@ public interface RequestRepository extends JpaRepository<Request, Long> {
         AND r.status IN (com.shareloop.request.entity.RequestStatus.LOGISTICS_CONFIRMED,
                          com.shareloop.request.entity.RequestStatus.AWAITING_HANDOVER)
         AND (r.rescheduleProposedAt < :cutoff
-             OR (r.meetingTime <= :now AND (r.deliveryMethod IS NULL OR r.deliveryMethod <> 'SHIPPING')))
+             OR (r.meetingTime <= :now AND (r.deliveryMethod IS NULL OR r.deliveryMethod <> 'SHIPPING')
+                 AND (r.resumedAt IS NULL OR r.resumedAt < r.meetingTime)))
         AND r.id > :afterId
         ORDER BY r.id ASC
     """)

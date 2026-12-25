@@ -410,6 +410,7 @@ export function AdminComplaints() {
   const [decision, setDecision] = useState<ReportDecision | ''>('');
   const [note, setNote] = useState('');
   const [deliberateFalse, setDeliberateFalse] = useState(false);
+  const [handoverVerified, setHandoverVerified] = useState<boolean>();
   // Khiếu nại sự cố giao nhận đang DISPUTED: chọn cách xử lý từng món khi chấp thuận (GN-14)
   const [requestDetail, setRequestDetail] = useState<AdminRequestDetail | null>(null);
   const [relatedRequestDetail, setRelatedRequestDetail] = useState<AdminRequestDetail | null>(null);
@@ -516,6 +517,7 @@ export function AdminComplaints() {
     setDecisionStep('review');
     setNote('');
     setDeliberateFalse(false);
+    setHandoverVerified(undefined);
     setDecision('');
     setRequestDetail(null);
     setRelatedRequestDetail(null);
@@ -586,6 +588,7 @@ export function AdminComplaints() {
       detail.responseWindowOpen ||
       submittingRef.current ||
       decisionStep !== 'confirm' ||
+      !canReviewDecision ||
       !decision ||
       note.length > 500
     )
@@ -597,6 +600,7 @@ export function AdminComplaints() {
       await reportApi.conclude(detail.report.id, {
         decision,
         note: note.trim(),
+        handoverVerified: needsHandoverVerification ? handoverVerified : undefined,
         deliberateFalseReport: decision === 'DISMISS' && deliberateFalse && !detail.exchangeShippingTimeout ? true : undefined,
         itemOutcomes:
           decision === 'UPHOLD' && requestDetail
@@ -679,6 +683,12 @@ export function AdminComplaints() {
   const title = detail?.report.targetName;
   const isCancelWithoutAccusation =
     detail?.report.targetType === 'REQUEST' && detail.report.reason === 'OTHER';
+  const needsHandoverVerification =
+    decision === 'DISMISS' && requestDetail !== null && requestDetail.deliveryMethod !== 'SHIPPING' &&
+    !isCancelWithoutAccusation;
+  const waitingForRequest = detail?.report.targetType === 'REQUEST' && !relatedRequestDetail;
+  const canReviewDecision = Boolean(decision) && !waitingForRequest &&
+    (!needsHandoverVerification || handoverVerified !== undefined);
   const detailIsConcluded = detail && concluded(detail.report.status);
   const modalMainItem: ComplaintItemDisplay | null = relatedRequestDetail?.item
     ? {
@@ -1187,6 +1197,37 @@ export function AdminComplaints() {
                           </label>
                         ))}
                       </fieldset>
+                      {waitingForRequest && (
+                        <Alert tone="warning">Đang chờ thông tin giao dịch. Nếu chưa tải được, hãy mở lại hồ sơ.</Alert>
+                      )}
+                      {needsHandoverVerification && (
+                        <fieldset className="space-y-2">
+                          <legend className="label">Kết quả xác minh giao nhận</legend>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name="handover-verification"
+                              checked={handoverVerified === true}
+                              onChange={() => setHandoverVerified(true)}
+                            />
+                            Đã xác minh giao nhận
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name="handover-verification"
+                              checked={handoverVerified === false}
+                              onChange={() => setHandoverVerified(false)}
+                            />
+                            Chưa xác minh được giao nhận
+                          </label>
+                          <p className="text-sm text-text-secondary">
+                            {handoverVerified === true
+                              ? 'Giao dịch sẽ hoàn tất, các món được ghi nhận đã trao và hai bên được cộng điểm.'
+                              : 'Nếu chưa xác minh được, hai bên có thể xác nhận giao nhận, hẹn lại hoặc đề nghị huỷ.'}
+                          </p>
+                        </fieldset>
+                      )}
                       {decision === 'UPHOLD' && requestDetail ? (
                         <DisputeItemOutcomes
                           rows={disputeItemRows(requestDetail)}
@@ -1243,7 +1284,7 @@ export function AdminComplaints() {
                         <Button variant="outline" onClick={() => setDecisionStep('review')}>
                           Quay lại
                         </Button>
-                        <Button disabled={!decision} onClick={() => setDecisionStep('confirm')}>
+                        <Button disabled={!canReviewDecision} onClick={() => setDecisionStep('confirm')}>
                           Kiểm tra kết luận
                         </Button>
                       </div>
@@ -1252,6 +1293,11 @@ export function AdminComplaints() {
                   {decisionStep === 'confirm' && decision && (
                     <div className="space-y-3 rounded-md border border-border bg-surface p-4">
                       <p className="font-semibold">{decisionLabels[decision]}</p>
+                      {needsHandoverVerification && (
+                        <p>{handoverVerified
+                          ? 'Đã xác minh giao nhận. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.'
+                          : 'Chưa xác minh được giao nhận. Giao dịch sẽ tiếp tục và chưa cộng điểm.'}</p>
+                      )}
                       <p>
                         {decision === 'UPHOLD'
                           ? 'Hệ thống áp dụng chế tài theo loại hồ sơ và quy định hiện hành.'

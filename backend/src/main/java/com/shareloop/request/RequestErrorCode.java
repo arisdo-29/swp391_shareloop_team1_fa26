@@ -69,6 +69,8 @@ public enum RequestErrorCode implements ErrorCode {
     REQUEST_LEG_NOT_APPLICABLE(HttpStatus.CONFLICT, "Giao dịch này không có chiều giao hàng đó dành cho bạn."),
     REQUEST_SEND_DEADLINE_NOT_PASSED(HttpStatus.CONFLICT, "Bên kia chưa quá hạn gửi hàng nên chưa thể báo chưa nhận."),
     REQUEST_NOT_SHIPPING(HttpStatus.CONFLICT, "Chỉ giao dịch Giao hàng mới có thao tác này."),
+    REQUEST_HANDOVER_VERIFICATION_REQUIRED(
+            HttpStatus.BAD_REQUEST, "Vui lòng chọn đã xác minh giao nhận hay chưa trước khi bác khiếu nại."),
     REQUEST_ITEM_OUTCOMES_REQUIRED(
             HttpStatus.BAD_REQUEST, "Cần chọn cách xử lý cho từng món của giao dịch trước khi chấp thuận khiếu nại."),
     REQUEST_OFFER_CHANGE_NOT_ALLOWED(

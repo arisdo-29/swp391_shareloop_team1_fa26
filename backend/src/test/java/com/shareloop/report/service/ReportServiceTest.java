@@ -566,7 +566,7 @@ class ReportServiceTest {
         verify(itemService).hide(200L);
         verify(itemService, never()).unhide(anyLong());
         verify(requestService, never())
-                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -588,7 +588,7 @@ class ReportServiceTest {
         verify(reputationService).deductStar(eq(10L), eq(1), anyString());
         verify(reputationService, never()).deductStar(eq(20L), any(Integer.class), any());
         verify(requestService, never())
-                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -952,7 +952,7 @@ class ReportServiceTest {
         reportService.conclude(1L, 14L, new ConcludeReportRequest(ReportDecision.UPHOLD, null, false, outcomes));
 
         // then: chuyển nguyên danh sách lựa chọn và Admin kết luận cho RequestService
-        verify(requestService).resolveDisputedRequest(77L, true, 1L, outcomes);
+        verify(requestService).resolveDisputedRequest(77L, true, 1L, outcomes, null);
     }
 
     @Test
@@ -969,7 +969,7 @@ class ReportServiceTest {
         reportService.conclude(1L, 15L, new ConcludeReportRequest(ReportDecision.DISMISS, null));
 
         // then
-        verify(requestService).resolveDisputedRequest(77L, false, 1L, null);
+        verify(requestService).resolveDisputedRequest(77L, false, 1L, null, null);
     }
 
     @Test
@@ -987,7 +987,7 @@ class ReportServiceTest {
 
         // then
         verify(requestService, never())
-                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+                .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -1216,7 +1216,7 @@ class ReportServiceTest {
         // then
         verify(reputationService, never()).deductStar(anyLong(), org.mockito.ArgumentMatchers.anyInt(), any());
         assertThat(report.getStarsDeducted()).isZero();
-        verify(requestService).resolveDisputedRequest(502L, true, 1L, null);
+        verify(requestService).resolveDisputedRequest(502L, true, 1L, null, null);
     }
 
     @Test

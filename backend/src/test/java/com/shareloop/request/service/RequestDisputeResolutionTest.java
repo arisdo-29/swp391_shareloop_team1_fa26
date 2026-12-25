@@ -94,7 +94,9 @@ class RequestDisputeResolutionTest {
         Request request = new Request(ITEM_ID, RECEIVER_ID, OFFERED_ITEM_ID, "SWAP");
         ReflectionTestUtils.setField(request, "id", REQUEST_ID);
         ReflectionTestUtils.setField(request, "status", RequestStatus.DISPUTED);
-        when(requestRepository.findById(REQUEST_ID)).thenReturn(Optional.of(request));
+        org.mockito.Mockito.lenient()
+                .when(requestRepository.findByIdForUpdate(REQUEST_ID))
+                .thenReturn(Optional.of(request));
         org.mockito.Mockito.lenient()
                 .when(itemQueryService.getSummary(ITEM_ID))
                 .thenReturn(new ItemSummary(ITEM_ID, DONOR_ID, null, null));
@@ -113,7 +115,7 @@ class RequestDisputeResolutionTest {
 
         // when
         boolean resolved = requestService.resolveDisputedRequest(
-                REQUEST_ID, true, ADMIN_ID, outcomes(Choice.REOPEN, Choice.REOPEN));
+                REQUEST_ID, true, ADMIN_ID, outcomes(Choice.REOPEN, Choice.REOPEN), null);
 
         // then
         assertThat(resolved).isTrue();
@@ -136,7 +138,7 @@ class RequestDisputeResolutionTest {
         disputedSwapRequest();
 
         // when
-        requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, outcomes(Choice.HIDE, Choice.REOPEN));
+        requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, outcomes(Choice.HIDE, Choice.REOPEN), null);
 
         // then
         verify(itemService).releaseIfReservedAfterCancel(eq(ITEM_ID), any());
@@ -152,7 +154,7 @@ class RequestDisputeResolutionTest {
         disputedSwapRequest();
 
         // when
-        requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, outcomes(Choice.REOPEN, Choice.HIDE));
+        requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, outcomes(Choice.REOPEN, Choice.HIDE), null);
 
         // then
         verify(itemService).hideByAdmin(OFFERED_ITEM_ID);
@@ -168,7 +170,8 @@ class RequestDisputeResolutionTest {
                 .thenReturn(new ContactInfo(RECEIVER_ID, "Bình", "binh@test.local", "0900000001"));
 
         // when
-        requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, outcomes(Choice.TRANSFERRED, Choice.REOPEN));
+        requestService.resolveDisputedRequest(
+                REQUEST_ID, true, ADMIN_ID, outcomes(Choice.TRANSFERRED, Choice.REOPEN), null);
 
         // then
         verify(itemService).hideByAdmin(ITEM_ID);
@@ -206,7 +209,7 @@ class RequestDisputeResolutionTest {
                 .thenReturn(new ContactInfo(DONOR_ID, "An", "an@test.local", "0900000002"));
 
         requestService.resolveDisputedRequest(
-                REQUEST_ID, true, ADMIN_ID, outcomes(Choice.TRANSFERRED, Choice.TRANSFERRED));
+                REQUEST_ID, true, ADMIN_ID, outcomes(Choice.TRANSFERRED, Choice.TRANSFERRED), null);
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(notificationService)
@@ -254,7 +257,7 @@ class RequestDisputeResolutionTest {
         List<ItemDisputeOutcome> onlyMain = List.of(new ItemDisputeOutcome(ITEM_ID, Choice.REOPEN));
 
         // when / then
-        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, onlyMain))
+        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, onlyMain, null))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_ITEM_OUTCOMES_REQUIRED));
@@ -271,20 +274,21 @@ class RequestDisputeResolutionTest {
                 List.of(new ItemDisputeOutcome(ITEM_ID, Choice.REOPEN), new ItemDisputeOutcome(999L, Choice.REOPEN));
 
         // when / then
-        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, null))
+        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, null, null))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, unknown))
+        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, unknown, null))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    @DisplayName("Bác bỏ khiếu nại: Request COMPLETED, hai món TRADED, cộng điểm tích luỹ, không cần chọn từng món")
-    void resolveDisputedRequest_whenDismissed_completesMarksTradedAndAwardsPoints() {
+    @DisplayName(
+            "Bác bỏ khiếu nại và xác minh giao nhận: Request COMPLETED, hai món TRADED, cộng điểm tích luỹ, không cần chọn từng món")
+    void resolveDisputedRequest_whenDismissedAndVerified_completesMarksTradedAndAwardsPoints() {
         // given
         Request request = disputedSwapRequest();
 
         // when
-        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null);
+        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, true);
 
         // then
         assertThat(resolved).isTrue();
@@ -315,7 +319,7 @@ class RequestDisputeResolutionTest {
         Request request = disputedAfterRejectedCancel(com.shareloop.request.entity.CancelRequestCode.BUSY);
 
         // when
-        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null);
+        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, null);
 
         // then
         assertThat(resolved).isTrue();
@@ -337,24 +341,60 @@ class RequestDisputeResolutionTest {
         ReflectionTestUtils.setField(request, "receiverHandoverAt", java.time.Instant.now());
 
         // when
-        requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null);
+        requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, null);
 
         // then
         assertThat(request.getStatus()).isEqualTo(RequestStatus.AWAITING_HANDOVER);
     }
 
     @Test
-    @DisplayName("Bác khiếu nại đề nghị huỷ có tố bên kia: giữ luật cũ, công nhận hoàn tất")
-    void resolveDisputedRequest_whenDismissedAndCancelAccusedCounterpart_stillCompletes() {
-        // given
+    void dismissNoShow_withoutVerification_rejectsConclusion() {
         Request request =
                 disputedAfterRejectedCancel(com.shareloop.request.entity.CancelRequestCode.COUNTERPART_NO_SHOW);
 
-        // when
-        requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null);
+        assertThatThrownBy(() -> requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, null))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode())
+                                .isEqualTo(RequestErrorCode.REQUEST_HANDOVER_VERIFICATION_REQUIRED));
 
-        // then
-        assertThat(request.getStatus()).isEqualTo(RequestStatus.COMPLETED);
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.DISPUTED);
+        verify(reputationService, never()).onCompleted(REQUEST_ID);
+    }
+
+    @Test
+    void dismissNoShow_whenUnverified_keepsItemsReservedAndAllowsNewMeeting() {
+        Request request =
+                disputedAfterRejectedCancel(com.shareloop.request.entity.CancelRequestCode.COUNTERPART_NO_SHOW);
+        ReflectionTestUtils.setField(
+                request, "meetingTime", java.time.Instant.now().minusSeconds(3600));
+
+        requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, false);
+
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.LOGISTICS_CONFIRMED);
+        assertThat(request.getCancelRequestedBy()).isNull();
+        assertThat(request.isResumedAfterMeeting()).isTrue();
+        verify(itemService, never()).markTraded(org.mockito.ArgumentMatchers.anyLong());
+        verify(reputationService, never()).onCompleted(REQUEST_ID);
+    }
+
+    @Test
+    void dismissHandoverIssue_whenUnverified_preservesOneConfirmationUntilBothAgreeToReschedule() {
+        Request request = disputedSwapRequest();
+        java.time.Instant now = java.time.Instant.now();
+        ReflectionTestUtils.setField(request, "meetingTime", now.minusSeconds(3600));
+        ReflectionTestUtils.setField(request, "receiverHandoverAt", now);
+
+        requestService.resolveDisputedRequest(REQUEST_ID, false, ADMIN_ID, null, false);
+
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.AWAITING_HANDOVER);
+        assertThat(request.getReceiverHandoverAt()).isEqualTo(now);
+        verify(reputationService, never()).onCompleted(REQUEST_ID);
+        request.proposeReschedule(DONOR_ID, now.plusSeconds(86400), "Thư viện", now, 2);
+        request.acceptReschedule(RECEIVER_ID);
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.LOGISTICS_CONFIRMED);
+        assertThat(request.getReceiverHandoverAt()).isNull();
+        assertThat(request.isResumedAfterMeeting()).isFalse();
     }
 
     @Test
@@ -362,6 +402,7 @@ class RequestDisputeResolutionTest {
     void isCancelDisputeWithoutAccusation_dependsOnTheReasonCode() {
         // given
         Request busy = disputedAfterRejectedCancel(com.shareloop.request.entity.CancelRequestCode.NO_LONGER_NEEDED);
+        when(requestRepository.findById(REQUEST_ID)).thenReturn(Optional.of(busy));
 
         // when and then
         assertThat(requestService.isCancelDisputeWithoutAccusation(REQUEST_ID)).isTrue();
@@ -377,10 +418,10 @@ class RequestDisputeResolutionTest {
         Request request = new Request(ITEM_ID, RECEIVER_ID, null, "GIVE");
         ReflectionTestUtils.setField(request, "id", REQUEST_ID);
         ReflectionTestUtils.setField(request, "status", RequestStatus.COMPLETED);
-        when(requestRepository.findById(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(requestRepository.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
 
         // when
-        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, null);
+        boolean resolved = requestService.resolveDisputedRequest(REQUEST_ID, true, ADMIN_ID, null, null);
 
         // then
         assertThat(resolved).isFalse();
