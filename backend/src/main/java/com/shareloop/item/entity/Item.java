@@ -174,6 +174,10 @@ public class Item extends BaseEntity {
         return true;
     }
 
+    public boolean hasShippingHold() {
+        return exchangeShippingHoldRequestId != null;
+    }
+
     public boolean isHeldForExchangeShipping(long requestId) {
         return java.util.Objects.equals(exchangeShippingHoldRequestId, requestId);
     }

@@ -1363,6 +1363,9 @@ public class ReportService {
             return;
         }
 
+        if (itemService.hasShippingHold(itemId)) {
+            return;
+        }
         itemService.unhide(itemId);
         if (notificationService != null) {
             notificationService.notify(

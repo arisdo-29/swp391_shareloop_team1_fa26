@@ -692,7 +692,7 @@ export function CancelDialog({
   onClose,
   onDone,
 }: {
-  row: Pick<AdminRequestRow, 'id' | 'itemTitle' | 'donorName' | 'receiverName'>;
+  row: Pick<AdminRequestRow, 'id' | 'itemTitle' | 'donorName' | 'receiverName' | 'deliveryMethod'>;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -725,8 +725,11 @@ export function CancelDialog({
   return (
     <Dialog title="Huỷ giao dịch" busy={busy} onClose={onClose}>
       <p className="mt-3 text-sm text-text-secondary">
-        {row.itemTitle || 'Bài đã xoá'}: {row.donorName || '—'} và {row.receiverName || '—'}. Bài
-        đăng được mở lại, cả hai bên nhận thông báo kèm lý do.
+        {row.itemTitle || 'Bài đã xoá'}: {row.donorName || '—'} và {row.receiverName || '—'}.{' '}
+        {row.deliveryMethod === 'SHIPPING'
+          ? 'Bài của món đã gửi vẫn ẩn đến khi chủ món xác nhận đã nhận lại. Bài của món chưa gửi được mở lại nếu đủ điều kiện.'
+          : 'Bài đăng được mở lại.'}{' '}
+        Cả hai bên nhận thông báo kèm lý do.
       </p>
       <TextArea
         className="mt-4"

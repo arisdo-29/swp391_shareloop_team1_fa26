@@ -25,6 +25,7 @@ export interface DisputeItemRow {
   holderName: string;
   // Giao hàng: chiều chứa món này đã được bên nhận bấm đã nhận. Gặp trực tiếp thì null (theo quy ước).
   legReceived: boolean | null;
+  shipped?: boolean;
 }
 
 // Các món của giao dịch: món chính của chủ bài, món đổi của người nhận (nếu có). Món đã đổi chủ nằm ở chỗ bên kia.
@@ -44,8 +45,11 @@ export function disputeItemRows(detail: AdminRequestDetail): DisputeItemRow[] {
       imageUrl: detail.item.imageUrl,
       ownerName: donorName,
       ownerId: detail.donor?.userId ?? null,
-      holderName: mainReceived === false ? donorName : receiverName,
+      holderName: mainReceived === false
+        ? (legs.some((leg) => leg.leg === 1 && leg.shippedAt) ? 'chưa xác định' : donorName)
+        : receiverName,
       legReceived: mainReceived,
+      shipped: legs.some((leg) => leg.leg === 1 && Boolean(leg.shippedAt)),
     },
   ];
   if (detail.offeredItem) {
@@ -55,8 +59,11 @@ export function disputeItemRows(detail: AdminRequestDetail): DisputeItemRow[] {
       imageUrl: detail.offeredItem.imageUrl,
       ownerName: receiverName,
       ownerId: detail.receiver.userId,
-      holderName: offeredReceived === false ? receiverName : donorName,
+      holderName: offeredReceived === false
+        ? (legs.some((leg) => leg.leg === 2 && leg.shippedAt) ? 'chưa xác định' : receiverName)
+        : donorName,
       legReceived: offeredReceived,
+      shipped: legs.some((leg) => leg.leg === 2 && Boolean(leg.shippedAt)),
     });
   }
   return rows;

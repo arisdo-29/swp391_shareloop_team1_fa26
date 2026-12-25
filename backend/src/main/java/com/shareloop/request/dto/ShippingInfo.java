@@ -18,7 +18,8 @@ public record ShippingInfo(
         Instant exchangeShippingWindowStart,
         Short exchangeShippingUnsentLeg,
         Instant donorItemReopenAt,
-        Instant receiverItemReopenAt) {
+        Instant receiverItemReopenAt,
+        boolean awaitingShipmentReturn) {
 
     public ShippingInfo(
             String receiverAddress,
@@ -37,7 +38,8 @@ public record ShippingInfo(
                 null,
                 null,
                 null,
-                null);
+                null,
+                false);
     }
 
     public static final ShippingInfo EMPTY = new ShippingInfo(null, null, null, null, null, null);
