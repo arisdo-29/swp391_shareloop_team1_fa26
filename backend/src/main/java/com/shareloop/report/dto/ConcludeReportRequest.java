@@ -34,7 +34,19 @@ public record ConcludeReportRequest(
         @Schema(
                 description =
                         "Chỉ dùng khi chấp thuận khiếu nại do bên kia không đồng ý một đề nghị huỷ không tố ai (bận, hết nhu cầu, khác): người bị trừ 1 sao, phải là chủ bài hoặc người nhận. Bỏ trống thì huỷ không phạt ai")
-        Long penalizedUserId) {
+        Long penalizedUserId,
+
+        @Schema(description = "Khi bác khiếu nại sự cố gặp trực tiếp, xác nhận đã có bằng chứng giao nhận hay chưa")
+        Boolean handoverVerified) {
+
+    public ConcludeReportRequest(
+            ReportDecision decision,
+            String note,
+            Boolean deliberateFalseReport,
+            List<ItemDisputeOutcome> itemOutcomes,
+            Long penalizedUserId) {
+        this(decision, note, deliberateFalseReport, itemOutcomes, penalizedUserId, null);
+    }
 
     // Dạng 4 tham số (chưa có penalizedUserId) cho code đang gọi.
     public ConcludeReportRequest(

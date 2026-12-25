@@ -121,7 +121,7 @@ final class RequestDeadlineCalculator {
         }
         boolean donorConfirmed = request.getDonorHandoverAt() != null;
         boolean receiverConfirmed = request.getReceiverHandoverAt() != null;
-        if (donorConfirmed == receiverConfirmed) {
+        if (request.isResumedAfterMeeting() || donorConfirmed == receiverConfirmed) {
             return null;
         }
         Instant confirmedAt = donorConfirmed ? request.getDonorHandoverAt() : request.getReceiverHandoverAt();
@@ -180,7 +180,8 @@ final class RequestDeadlineCalculator {
         int hours = configService.getInt(ConfigKey.CANCEL_REQUEST_RESPONSE_HOURS);
         Instant byResponse = request.getRescheduleProposedAt().plus(hours, ChronoUnit.HOURS);
         Instant meeting = request.getMeetingTime();
-        boolean meetingIsDeadline = (!request.isShipping() || request.getExchangeShippingWindowStart() != null)
+        boolean meetingIsDeadline = !request.isResumedAfterMeeting()
+                && (!request.isShipping() || request.getExchangeShippingWindowStart() != null)
                 && meeting != null
                 && meeting.isBefore(byResponse);
         return meetingIsDeadline ? meeting : byResponse;

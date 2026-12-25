@@ -397,7 +397,7 @@ Admin đưa ra kết luận xử lý đối với báo cáo hoặc khiếu nại
   - Báo cáo phải tồn tại trong hệ thống (`404 REPORT_NOT_FOUND`).
   - Báo cáo chưa được kết luận trước đó; nếu đã ở trạng thái `RESOLVED` hoặc `DISMISSED` thì từ chối xử lý (`409 REPORT_ALREADY_CONCLUDED`).
   - **Chỉ kết luận khi đã giải trình hoặc hết hạn (D-15, BC-10):** hồ sơ đang `AWAITING_RESPONSE` và `now <= responseDueAt` thì từ chối (`409 REPORT_RESPONSE_WINDOW_OPEN`, `details.responseDueAt` là hạn giải trình dạng ISO-8601). Bên bị báo cáo giải trình xong thì hồ sơ về `OPEN` và kết luận được ngay; quá hạn mà chưa giải trình thì cũng kết luận được.
-  - **Giao dịch đang `DISPUTED`** (khiếu nại `REQUEST` sự cố giao nhận mở từ `POST /requests/{id}/handover-failed`): kết luận xong thì giao dịch được đưa ra khỏi `DISPUTED`. `UPHOLD` -> giao dịch `CANCELLED` (`cancelReason` có tiền tố `[Hệ thống]`), nhả cả hai món về `APPROVED`. `DISMISS` -> giao dịch `COMPLETED` như hoàn tất bình thường (hai món `TRADED`, cộng điểm tích luỹ). Cả hai bên nhận thông báo kết quả. Báo cáo từ chối nhận là báo cáo bài, giao dịch đã `CANCELLED` từ trước nên không đi qua đây. Khiếu nại mở sau khi giao dịch đã `COMPLETED` (`POST /requests/{requestId}/disputes`) không đổi trạng thái giao dịch, chỉ áp dụng trừ sao như trước.
+  - **Giao dịch đang `DISPUTED`** (khiếu nại `REQUEST` sự cố giao nhận mở từ `POST /requests/{id}/handover-failed`): kết luận xong thì giao dịch được đưa ra khỏi `DISPUTED`. `UPHOLD` -> giao dịch `CANCELLED` (`cancelReason` có tiền tố `[Hệ thống]`), nhả cả hai món về `APPROVED`. `DISMISS` -> xử lý theo kết quả xác minh giao nhận ở mục kết luận từng món. Cả hai bên nhận thông báo kết quả. Báo cáo từ chối nhận là báo cáo bài, giao dịch đã `CANCELLED` từ trước nên không đi qua đây. Khiếu nại mở sau khi giao dịch đã `COMPLETED` (`POST /requests/{requestId}/disputes`) không đổi trạng thái giao dịch, chỉ áp dụng trừ sao như trước.
   - **Khi kết luận DISMISS (Bác bỏ / Không có cơ sở):**
     - Trạng thái báo cáo chuyển thành `DISMISSED`.
     - Không trừ sao uy tín, không ẩn bài đăng.
@@ -634,6 +634,12 @@ Admin kết luận báo cáo bài hoặc người dùng thì người báo nhậ
 
 ## Kết luận khiếu nại theo từng món của giao dịch (GN-14)
 
+Khi bác khiếu nại sự cố gặp trực tiếp đang `DISPUTED` với lý do `NO_SHOW`, gửi thêm `handoverVerified` (boolean). Thiếu lựa chọn trả `400 REQUEST_HANDOVER_VERIFICATION_REQUIRED` và giữ nguyên hồ sơ.
+
+- `true` khi đã xác minh giao nhận. Giao dịch hoàn tất, các món chuyển sang `TRADED` và hệ thống cộng điểm.
+- `false` khi chưa xác minh được. Giao dịch tiếp tục, giữ chỗ các món, xoá đề nghị huỷ đang tranh chấp và giữ xác nhận đã có. Hai bên có thể xác nhận giao nhận, đề nghị hẹn lại hoặc huỷ. Trường hợp đã qua giờ hẹn cũ, hệ thống chờ xác nhận trực tiếp.
+- `deliberateFalseReport` vẫn quyết định việc trừ sao người báo. Đề nghị huỷ không tố ai, giao hàng và khiếu nại sau hoàn tất giữ quy trình riêng.
+
 Khi Admin chấp thuận (`UPHOLD`) khiếu nại sự cố giao nhận mà giao dịch đang `DISPUTED`, giao dịch bị huỷ và `POST /admin/reports/{id}/conclude` nhận thêm `itemOutcomes`: danh sách `{itemId, choice}`, bắt buộc có đủ mọi món của giao dịch (món chính và món đổi nếu có), mỗi món đúng một lựa chọn.
 
 | `choice` | Nhãn | Kết quả |
@@ -654,7 +660,7 @@ Bên không đồng ý một đề nghị huỷ **không bao giờ bị trừ sa
 
 | Mã lý do đề nghị | Lý do khiếu nại | Admin chấp thuận (`UPHOLD`) | Admin bác (`DISMISS`) |
 |---|---|---|---|
-| `COUNTERPART_NO_SHOW`, `COUNTERPART_NOT_SHIPPED`, `CANNOT_CONTACT` | `NO_SHOW` | Huỷ giao dịch, trừ 1 sao bên bị tố (bên không đồng ý) | Giao dịch `COMPLETED` như khiếu nại sự cố giao nhận |
+| `COUNTERPART_NO_SHOW`, `COUNTERPART_NOT_SHIPPED`, `CANNOT_CONTACT` | `NO_SHOW` | Huỷ giao dịch, trừ 1 sao bên bị tố (bên không đồng ý) | Gặp trực tiếp dùng `handoverVerified`. Giao hàng tiếp tục nếu còn chiều chưa nhận |
 | `BUSY`, `NO_LONGER_NEEDED`, `OTHER` | `OTHER` | Huỷ giao dịch, **không trừ sao ai**, hoặc trừ 1 sao đúng bên Admin chọn qua `penalizedUserId` | Giao dịch **tiếp tục** (`DISPUTED` về `LOGISTICS_CONFIRMED` hoặc `AWAITING_HANDOVER`), xoá đề nghị huỷ, báo `TRANSACTION_RESUMED` |
 
 - `POST /admin/reports/{id}/conclude` có thêm `penalizedUserId` (số, tuỳ chọn). Chỉ có tác dụng khi chấp thuận khiếu nại không tố ai. Phải là chủ bài hoặc người nhận của giao dịch, nếu không trả `400 REPORT_PENALIZED_USER_INVALID` và không đổi gì. Bỏ trống thì không trừ sao ai (`starsDeducted = 0`). Với khiếu nại có tố bên kia thì bỏ qua trường này.

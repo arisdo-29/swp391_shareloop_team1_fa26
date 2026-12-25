@@ -92,6 +92,7 @@ export interface RequestResponse {
   rescheduleMeetingTime?: string | null;
   rescheduleMeetingPlace?: string | null;
   rescheduleCount?: number | null;
+  resumedAfterMeeting?: boolean;
   // Giao hàng hai chiều. Chiều 1 là món chính chủ bài gửi, chiều 2 là món đổi người nhận gửi. Địa chỉ của bên kia chỉ có
   // sau khi chốt lịch, flag Provided cho biết đã nhập hay chưa.
   receiverAddress?: string | null;

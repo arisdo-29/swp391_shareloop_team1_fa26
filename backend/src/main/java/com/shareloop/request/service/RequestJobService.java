@@ -274,7 +274,9 @@ public class RequestJobService {
         }
 
         // Giao hàng tự hoàn tất theo từng chiều ở RequestDeadlineJobService (GN-12), việc này chỉ cho Gặp trực tiếp
-        if (request.getStatus() != RequestStatus.AWAITING_HANDOVER || request.isShipping()) {
+        if (request.getStatus() != RequestStatus.AWAITING_HANDOVER
+                || request.isShipping()
+                || request.isResumedAfterMeeting()) {
             return false;
         }
 

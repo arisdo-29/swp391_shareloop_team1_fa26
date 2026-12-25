@@ -267,6 +267,36 @@ class RequestCancelRequestIT extends IntegrationTest {
     }
 
     @Test
+    void dismissNoShow_withoutProof_keepsReservationAndAllowsRescheduleAfterOldMeeting() throws Exception {
+        long donorId = insertUser("Donor");
+        long receiverId = insertUser("Receiver");
+        long itemId = insertItem(donorId);
+        long requestId = rejectedCancelRequest(itemId, receiverId, donorId, "COUNTERPART_NO_SHOW", true);
+        long reportId = reportOf(requestId);
+
+        concludeAsAdmin(reportId, "{\"decision\":\"DISMISS\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUEST_HANDOVER_VERIFICATION_REQUIRED"));
+        assertThat(statusOf(requestId)).isEqualTo("DISPUTED");
+
+        concludeAsAdmin(reportId, "{\"decision\":\"DISMISS\",\"handoverVerified\":false}")
+                .andExpect(status().isOk());
+        assertThat(statusOf(requestId)).isEqualTo("LOGISTICS_CONFIRMED");
+        assertThat(itemStatusOf(itemId)).isEqualTo("RESERVED");
+
+        mockMvc.perform(post("/api/v1/requests/{id}/reschedule", requestId)
+                        .header("Authorization", token(donorId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"meetingTime\":\"" + java.time.Instant.now().plusSeconds(86400) + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumedAfterMeeting").value(true));
+        mockMvc.perform(post("/api/v1/requests/{id}/reschedule/accept", requestId)
+                        .header("Authorization", token(receiverId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumedAfterMeeting").value(false));
+    }
+
+    @Test
     void concludeDismiss_whenRejectedBusyCancel_resumesTransactionAndClearsCancelRequest() throws Exception {
         // given
         long donorId = insertUser("Donor");

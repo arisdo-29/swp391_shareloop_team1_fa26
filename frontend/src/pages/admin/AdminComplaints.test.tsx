@@ -504,6 +504,29 @@ describe('AdminComplaints kết luận từng món của giao dịch', () => {
     );
   });
 
+  it.each([
+    ['Đã xác minh giao nhận', true],
+    ['Chưa xác minh được giao nhận', false],
+  ] as const)('khi bác sự cố gặp trực tiếp, yêu cầu chọn %s', async (label, verified) => {
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(disputedSwap);
+    vi.mocked(reportApi.conclude).mockResolvedValue({} as never);
+    const { user, dialog, concludeButton } = await openPendingDetail(requestReport);
+
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    const review = within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' });
+    const option = await within(dialog).findByRole('radio', { name: label });
+    expect((review as HTMLButtonElement).disabled).toBe(true);
+    await user.click(option);
+    await user.click(review);
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }));
+
+    expect(reportApi.conclude).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ decision: 'DISMISS', handoverVerified: verified }),
+    );
+  });
+
   it('mặc định món của bên vi phạm là Ẩn, món bên kia là Mở lại, và gửi đủ mọi món khi chấp thuận', async () => {
     vi.mocked(adminRequestApi.detail).mockResolvedValue(disputedSwap);
     vi.mocked(reportApi.conclude).mockResolvedValue({} as never);

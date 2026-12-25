@@ -13,7 +13,23 @@ public record RescheduleInfo(
         Instant rescheduleProposedAt,
         Instant rescheduleMeetingTime,
         String rescheduleMeetingPlace,
-        Integer rescheduleCount) {
+        Integer rescheduleCount,
+        boolean resumedAfterMeeting) {
+
+    public RescheduleInfo(
+            Long rescheduleProposedBy,
+            Instant rescheduleProposedAt,
+            Instant rescheduleMeetingTime,
+            String rescheduleMeetingPlace,
+            Integer rescheduleCount) {
+        this(
+                rescheduleProposedBy,
+                rescheduleProposedAt,
+                rescheduleMeetingTime,
+                rescheduleMeetingPlace,
+                rescheduleCount,
+                false);
+    }
 
     public static final RescheduleInfo EMPTY = new RescheduleInfo(null, null, null, null, null);
 }
