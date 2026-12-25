@@ -543,7 +543,7 @@ class RequestShippingTest {
         assertThat(requestService.processExchangeShippingWindow(REQUEST_ID, cutoff))
                 .isTrue();
         assertThat(request.getStatus()).isEqualTo(RequestStatus.CANCELLED);
-        assertThat(request.exchangeItemReopenAt(1)).isEqualTo(cutoff.plus(24, ChronoUnit.HOURS));
+        assertThat(request.exchangeItemReopenAt(1)).isNull();
         assertThat(request.exchangeItemReopenAt(2)).isNull();
         verify(itemService).holdForExchangeShipping(ITEM_ID, REQUEST_ID);
         verify(itemService).holdForExchangeShipping(OFFERED_ITEM_ID, REQUEST_ID);
@@ -554,6 +554,22 @@ class RequestShippingTest {
         assertThat(event.getValue().affectedItemId()).isEqualTo(OFFERED_ITEM_ID);
         assertThat(requestService.processExchangeShippingWindow(REQUEST_ID, cutoff))
                 .isFalse();
+    }
+
+    @Test
+    void oldSenderReopenSchedule_neverReleasesShippedItem() {
+        Request request = shippingRequest(OFFERED_ITEM_ID, -1);
+        Instant now = Instant.now();
+        request.markShipped(false, now.minusSeconds(7200));
+        request.cancelExchangeShippingWindow("Quá hạn gửi hàng");
+        request.recordExchangeShippingTimeout(1);
+        request.scheduleExchangeItemReopen(2, now.minusSeconds(1));
+
+        assertThat(requestService.reopenExchangeShippingItems(REQUEST_ID, now)).isTrue();
+        assertThat(request.exchangeItemReopenAt(2)).isNull();
+        verify(itemService, never())
+                .releaseExchangeShippingHold(OFFERED_ITEM_ID, REQUEST_ID, request.getReservedAt(), false);
+        assertThat(requestService.reopenExchangeShippingItems(REQUEST_ID, now)).isFalse();
     }
 
     @Test

@@ -32,6 +32,7 @@ vi.mock('../../services/requestApi', async (importOriginal) => ({
     getContact: vi.fn(),
     updateSchedule: vi.fn(),
     confirmHandover: vi.fn(),
+    confirmShipmentReturn: vi.fn(),
     attachMedia: vi.fn(),
   },
 }));
@@ -127,6 +128,31 @@ afterEach(() => {
   store.dispatch(actions.logout());
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('Xác nhận nhận lại món đã gửi', () => {
+  const cancelledShipment = request({
+    deliveryMethod: 'SHIPPING',
+    status: 'CANCELLED',
+    donorShippedAt: '2026-10-25T08:00:00Z',
+    awaitingShipmentReturn: true,
+  });
+
+  it('chủ món xác nhận nhận lại và nút biến mất khi bài đã mở', async () => {
+    vi.mocked(requestApi.confirmShipmentReturn).mockResolvedValue({
+      ...cancelledShipment,
+      awaitingShipmentReturn: false,
+    });
+    await renderProgress(DONOR_ID, cancelledShipment);
+    await userEvent.click(await screen.findByRole('button', { name: 'Tôi đã nhận lại món' }));
+    expect(requestApi.confirmShipmentReturn).toHaveBeenCalledWith(101, DONOR_ID);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tôi đã nhận lại món' })).toBeNull());
+  });
+
+  it('bên chưa gửi không có nút xác nhận nhận lại món', async () => {
+    await renderProgress(RECEIVER_ID, { ...cancelledShipment, awaitingShipmentReturn: false });
+    expect(screen.queryByRole('button', { name: 'Tôi đã nhận lại món' })).toBeNull();
+  });
 });
 
 describe('Cảnh báo lịch giao nhận theo thời gian thực', () => {

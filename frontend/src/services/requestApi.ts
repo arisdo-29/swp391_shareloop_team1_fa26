@@ -102,6 +102,7 @@ export interface RequestResponse {
   exchangeShippingUnsentLeg?: 1 | 2 | null;
   donorItemReopenAt?: string | null;
   receiverItemReopenAt?: string | null;
+  awaitingShipmentReturn?: boolean;
   donorShippedAt?: string | null;
   receiverShippedAt?: string | null;
   // Mốc hạn do backend tính, FE chỉ hiện.
@@ -319,6 +320,12 @@ export const requestApi = {
     return data;
   },
   // Bên kia chưa bấm hoàn tất thì backend huỷ giao dịch, đã bấm thì mở tranh chấp (docs/api/request.md).
+  async confirmShipmentReturn(id: number, currentUserId: number) {
+    const { data } = await http.post<RequestResponse>(`/api/v1/requests/${id}/confirm-return`, null, {
+      params: { currentUserId },
+    });
+    return data;
+  },
   async handoverFailed(id: number, currentUserId: number, body: HandoverOutcomeBody) {
     const { data } = await http.post<RequestResponse>(
       `/api/v1/requests/${id}/handover-failed`,

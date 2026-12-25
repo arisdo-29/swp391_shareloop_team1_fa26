@@ -518,6 +518,9 @@ public class ItemService {
         if (item.isHiddenByAdmin()) {
             return describeAdminHidden(item);
         }
+        if (item.hasShippingHold()) {
+            return "Bài đang ẩn vì giao dịch giao hàng đã huỷ. Xem chi tiết giao dịch để kiểm tra việc hoàn trả.";
+        }
         if (reportService != null && reportService.hasConcludedViolation(item.getId())) {
             return "Bài vi phạm quy định. Sửa bài để gửi duyệt lại.";
         }
@@ -937,6 +940,33 @@ public class ItemService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public boolean hasShippingHold(long itemId) {
+        return itemRepository.findById(itemId).map(Item::hasShippingHold).orElse(false);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isHeldForShipment(long itemId, long requestId) {
+        return itemRepository
+                .findById(itemId)
+                .map(item -> item.isHeldForExchangeShipping(requestId))
+                .orElse(false);
+    }
+
+    @Transactional
+    public boolean confirmShipmentReturn(long itemId, long requestId, long ownerId, Instant reservedAt) {
+        Item item = requireItemForUpdate(itemId);
+        if (item.getDonorId() != ownerId
+                || !item.isHeldForExchangeShipping(requestId)
+                || item.isHiddenByAdmin()
+                || userService.isLocked(ownerId)
+                || !reputationService.canPost(ownerId)
+                || (reportService != null && reportService.keepsItemHidden(itemId))) {
+            return false;
+        }
+        return releaseExchangeShippingHold(itemId, requestId, reservedAt, false);
+    }
+
     @Transactional
     public boolean releaseExchangeShippingHold(long itemId, long requestId, Instant reservedAt, boolean keepHidden) {
         Item item = itemRepository.findByIdForUpdate(itemId).orElse(null);
@@ -945,6 +975,10 @@ public class ItemService {
         }
         if (keepHidden) {
             item.hideByAdmin();
+        } else if (userService.isLocked(item.getDonorId())
+                || !reputationService.canPost(item.getDonorId())
+                || (reportService != null && reportService.keepsItemHidden(itemId))) {
+            item.deactivate();
         }
         boolean wasReserved = item.getStatus() == ItemStatus.RESERVED;
         if (wasReserved) {

@@ -1115,7 +1115,8 @@ public class RequestService {
                 String title = itemId == null ? null : findItemTitle(itemId);
                 notice.append(" Món ")
                         .append(title == null ? "đã gửi" : title)
-                        .append(" đã được gửi, hai bên liên hệ để hoàn trả.");
+                        .append(" đã được gửi, hai bên liên hệ để hoàn trả.")
+                        .append(" Bài vẫn ẩn đến khi chủ món xác nhận nhận lại.");
             }
         }
         return notice.toString();
@@ -1223,12 +1224,10 @@ public class RequestService {
         long refusedItemId = isDonor ? saved.getOfferedItemId() : saved.getItemId();
         long reportedUserId = isDonor ? saved.getReceiverId() : item.donorId();
         boolean ownShipmentHeld = saved.isShipping() && isSwap && saved.isLegShipped(saved.outgoingLegOf(isDonor));
-        if (ownShipmentHeld) {
-            long ownItemId = isDonor ? saved.getItemId() : saved.getOfferedItemId();
-            itemService.hideByAdmin(ownItemId);
-        }
         releaseReservedItems(saved);
-        itemService.hide(refusedItemId);
+        if (!saved.isShipping()) {
+            itemService.hide(refusedItemId);
+        }
 
         // Listener của module report chạy ngay trong transaction này để báo cáo và việc huỷ cùng thành công hoặc cùng
         // rollback.
@@ -1252,7 +1251,7 @@ public class RequestService {
         String link = "/requests/" + request.getId();
         String ownItemNotice = " Bài của bạn được mở lại.";
         if (ownShipmentHeld) {
-            ownItemNotice = " Bài của món bạn đã gửi được giữ ẩn để Admin kiểm tra việc hoàn trả.";
+            ownItemNotice = " Bài của món bạn đã gửi vẫn ẩn. Hãy xác nhận khi nhận lại món.";
         } else if (request.isShipping() && request.getOfferedItemId() == null) {
             ownItemNotice = "";
         }
@@ -2095,9 +2094,8 @@ public class RequestService {
         int unsentLeg = request.isLegShipped(1) ? 2 : 1;
         long sender = unsentLeg == 1 ? request.getReceiverId() : item.donorId();
         long respondent = unsentLeg == 1 ? item.donorId() : request.getReceiverId();
-        Instant reopenAt = deadlineCalculator.exchangeShippingReopenAt(now);
         request.cancelExchangeShippingWindow("Chỉ một bên xác nhận gửi hàng đúng giờ.");
-        request.recordExchangeShippingTimeout(unsentLeg, reopenAt);
+        request.recordExchangeShippingTimeout(unsentLeg);
         requestRepository.save(request);
         itemService.holdForExchangeShipping(request.getItemId(), requestId);
         itemService.holdForExchangeShipping(request.getOfferedItemId(), requestId);
@@ -2116,9 +2114,7 @@ public class RequestService {
                 "Giao dịch đã huỷ và cần thu hồi hàng",
                 "Rất tiếc, " + nameOrDefault(respondent)
                         + " chưa xác nhận gửi hàng đúng giờ. Bạn liên hệ hãng vận chuyển để thu hồi sớm nhé."
-                        + " Quản trị viên sẽ xem xét giao dịch này. Bài của bạn sẽ tự mở lại lúc "
-                        + VietnamTime.format(reopenAt)
-                        + ". Nếu chưa nhận lại món, bạn có thể chủ động ẩn bài nhé.",
+                        + " Bài sẽ giữ ẩn. Khi nhận lại món, bạn hãy xác nhận trong chi tiết giao dịch.",
                 link);
         return true;
     }
@@ -2135,9 +2131,14 @@ public class RequestService {
             if (reopenAt == null || reopenAt.isAfter(now)) {
                 continue;
             }
+            request.scheduleExchangeItemReopen(leg, null);
+            // Lịch cũ có thể còn mốc mở lại của món đã gửi. Chỉ xử lý chiều chưa gửi.
+            if (request.isLegShipped(leg) || request.getExchangeShippingUnsentLeg() != leg) {
+                processed = true;
+                continue;
+            }
             boolean reopened = itemService.releaseExchangeShippingHold(
                     itemOfLeg(request, leg), requestId, request.getReservedAt(), false);
-            request.scheduleExchangeItemReopen(leg, null);
             if (reopened) {
                 if (leg == 1) {
                     notifyItemReopened(request);
@@ -2147,7 +2148,7 @@ public class RequestService {
                         owner,
                         "ITEM_REOPENED",
                         "Bài trao đổi đã mở lại",
-                        "Bài của bạn đã mở lại. Nếu món hàng chưa về, bạn có thể chủ động ẩn bài nhé.",
+                        "Bài của món bạn chưa gửi đã mở lại.",
                         "/requests/" + requestId);
             }
             processed = true;
@@ -2446,7 +2447,11 @@ public class RequestService {
             Request request, long itemId, ItemDisputeOutcome.Choice choice, Long adminId, Long holderUserId) {
         String title = findItemTitle(itemId);
         String name = title == null || title.isBlank() ? "đã chọn" : title;
-        // Bài về APPROVED trước, rồi mới ẩn nếu Admin chọn Ẩn hoặc Đã đổi chủ
+        int leg = itemId == request.getItemId() ? 1 : 2;
+        boolean awaitingReturn = choice == ItemDisputeOutcome.Choice.REOPEN && request.isLegShipped(leg);
+        if (awaitingReturn) {
+            itemService.holdForExchangeShipping(itemId, request.getId());
+        }
         itemService.releaseIfReservedAfterCancel(itemId, request.getReservedAt());
         String logNote;
         String sentence;
@@ -2469,8 +2474,12 @@ public class RequestService {
                 sentence = " Món " + name + " " + location + ". Hai bên liên hệ để hoàn trả nếu cần.";
             }
             default -> {
-                logNote = "Món được mở lại theo kết luận khiếu nại giao dịch";
-                sentence = " Món " + name + " được mở lại.";
+                logNote = awaitingReturn
+                        ? "Giữ ẩn bài đến khi chủ món xác nhận đã nhận lại"
+                        : "Món được mở lại theo kết luận khiếu nại giao dịch";
+                sentence = awaitingReturn
+                        ? " Món " + name + " đã gửi. Bài vẫn ẩn đến khi chủ món xác nhận đã nhận lại."
+                        : " Món " + name + " được mở lại.";
             }
         }
         if (activityLogService != null && adminId != null) {
@@ -2664,6 +2673,7 @@ public class RequestService {
 
         // Yêu cầu PENDING chưa giữ chỗ món nào và chưa mở chat nên không có gì để nhả hay huỷ đề nghị
         if (!wasPending) {
+            holdShippedItems(request);
             itemService.releaseIfReservedAfterCancel(request.getItemId(), request.getReservedAt());
             if (request.getOfferedItemId() != null) {
                 itemService.releaseIfReservedAfterCancel(request.getOfferedItemId(), request.getReservedAt());
@@ -2681,7 +2691,7 @@ public class RequestService {
                 otherUserId,
                 "TRANSACTION_CANCELLED",
                 "Giao dịch đã bị huỷ",
-                "Giao dịch đã bị huỷ vì tài khoản của đối phương đã bị khoá.",
+                "Giao dịch đã bị huỷ vì tài khoản của đối phương đã bị khoá." + shippedItemsNotice(request),
                 "/requests/" + request.getId());
     }
 
@@ -2711,7 +2721,8 @@ public class RequestService {
         publishNegotiationEnded(saved);
         notifyItemReopened(saved);
 
-        notifyBothParties(saved, "TRANSACTION_CANCELLED", "Admin đã huỷ giao dịch. Lý do: " + reason);
+        notifyBothParties(
+                saved, "TRANSACTION_CANCELLED", "Admin đã huỷ giao dịch. Lý do: " + reason + shippedItemsNotice(saved));
         if (activityLogService != null) {
             activityLogService.log(
                     ActivityType.REQUEST_CANCEL.name(),
@@ -2727,13 +2738,43 @@ public class RequestService {
     // Bài chính vừa về APPROVED: báo những người từng bị từ chối ở bài này (mỗi người một lần) để họ xin lại.
     // itemReopenedNotifier null chỉ gặp ở unit test dựng service rút gọn.
     private void notifyItemReopened(Request request) {
-        if (itemReopenedNotifier != null) {
+        if (itemReopenedNotifier != null && !request.isLegShipped(1)) {
             itemReopenedNotifier.notifyRejectedRequesters(request.getItemId(), request.getReceiverId());
         }
     }
 
-    // Nhả bài chính về APPROVED. Món mang đổi dùng releaseIfReserved vì giao dịch SWAP cũ có thể chưa giữ chỗ nó.
+    /** Xác nhận hoàn trả chỉ áp dụng cho chiều gửi của người gọi trong giao dịch đã huỷ. */
+    @Transactional
+    public RequestResponse confirmShipmentReturn(long requestId, long currentUserId) {
+        Request request = loadRequestForUpdate(requestId);
+        boolean isDonor = requireParty(request, loadItemSnapshot(request), currentUserId);
+        int leg = request.outgoingLegOf(isDonor);
+        if (request.getStatus() != RequestStatus.CANCELLED
+                || !request.isShipping()
+                || leg == 0
+                || !request.isLegShipped(leg)
+                || !itemService.confirmShipmentReturn(
+                        itemOfLeg(request, leg), requestId, currentUserId, request.getReservedAt())) {
+            throw new BusinessException(RequestErrorCode.REQUEST_RETURN_NOT_AVAILABLE);
+        }
+        request.scheduleExchangeItemReopen(leg, null);
+        if (leg == 1 && itemReopenedNotifier != null) {
+            itemReopenedNotifier.notifyRejectedRequesters(request.getItemId(), request.getReceiverId());
+        }
+        notificationService.publishRealtimeUpdate(currentUserId, "REQUEST", requestId);
+        return getDetail(requestId, currentUserId);
+    }
+
+    private void holdShippedItems(Request request) {
+        for (int leg = 1; leg <= request.requiredLegs(); leg++) {
+            if (request.isLegShipped(leg)) {
+                itemService.holdForExchangeShipping(itemOfLeg(request, leg), request.getId());
+            }
+        }
+    }
+
     private void releaseReservedItems(Request request) {
+        holdShippedItems(request);
         itemService.releaseAfterCancel(request.getItemId(), request.getReservedAt());
         if (request.getOfferedItemId() != null) {
             itemService.releaseIfReservedAfterCancel(request.getOfferedItemId(), request.getReservedAt());
@@ -3342,8 +3383,15 @@ public class RequestService {
                 full.donorAddressProvided(),
                 request.getExchangeShippingWindowStart(),
                 request.getExchangeShippingUnsentLeg(),
-                request.exchangeItemReopenAt(1),
-                request.exchangeItemReopenAt(2));
+                request.isLegShipped(1) ? null : request.exchangeItemReopenAt(1),
+                request.isLegShipped(2) ? null : request.exchangeItemReopenAt(2),
+                request.getStatus() == RequestStatus.CANCELLED
+                        && request.isShipping()
+                        && (viewerIsDonor || viewerIsReceiver)
+                        && request.outgoingLegOf(viewerIsDonor) != 0
+                        && request.isLegShipped(request.outgoingLegOf(viewerIsDonor))
+                        && itemService.isHeldForShipment(
+                                itemOfLeg(request, request.outgoingLegOf(viewerIsDonor)), request.getId()));
     }
 
     // Phí chủ bài trả nếu giao dịch chuyển sang Trao đổi (CD-02): bài đang GIVE thì trả POST_FEE như khi đăng bài

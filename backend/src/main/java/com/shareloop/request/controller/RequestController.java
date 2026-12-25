@@ -176,9 +176,13 @@ public class RequestController {
         return requestService.confirmHandover(id, currentUserId, request);
     }
 
-    /**
-     * Giao nhận không thành công: huỷ giao dịch nếu bên kia chưa bấm hoàn tất, mở tranh chấp nếu đã bấm (GN-06, GN-07).
-     */
+    /** Chỉ chủ món đã gửi được xác nhận nhận lại món của mình. */
+    @Operation(summary = "Xác nhận đã nhận lại món đã gửi trong giao dịch bị huỷ")
+    @PostMapping("/api/v1/requests/{id}/confirm-return")
+    public RequestResponse confirmShipmentReturn(@PathVariable long id, @CurrentUserId Long currentUserId) {
+        return requestService.confirmShipmentReturn(id, currentUserId);
+    }
+
     @Operation(summary = "Báo giao nhận không thành công")
     @PostMapping("/api/v1/requests/{id}/handover-failed")
     public RequestResponse handoverFailed(

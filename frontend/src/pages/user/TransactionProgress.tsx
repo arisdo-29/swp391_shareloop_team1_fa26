@@ -33,6 +33,7 @@ import {
 } from '../../components/messages/conversation';
 import type { DisputeResponse } from '../../services/reportApi';
 import {
+  requestApi,
   toBackendUserId,
   type RequestDispute,
   type RequestResponse,
@@ -97,6 +98,8 @@ function TransactionProgressView({
   });
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const [notice, setNotice] = useState('');
+  const [confirmingReturn, setConfirmingReturn] = useState(false);
+  const [returnError, setReturnError] = useState('');
   const [disputeReceipt, setDisputeReceipt] = useState<DisputeResponse | null>(null);
   const [respondingDispute, setRespondingDispute] = useState<RequestDispute | null>(null);
   const loadedRequestId = request?.id;
@@ -154,6 +157,21 @@ function TransactionProgressView({
   const reopenAt = viewerIsDonor ? request.donorItemReopenAt : request.receiverItemReopenAt;
   const affectedByShipmentTimeout = Boolean(request.exchangeShippingUnsentLeg);
   const missedShipmentWindow = request.exchangeShippingUnsentLeg === (viewerIsDonor ? 1 : 2);
+  const confirmReturn = async () => {
+    if (confirmingReturn || !request.awaitingShipmentReturn) return;
+    setConfirmingReturn(true);
+    setReturnError('');
+    try {
+      const updated = await requestApi.confirmShipmentReturn(request.id, currentUserId);
+      applyUpdate(updated);
+      setNotice('Đã xác nhận bạn nhận lại món. Bài của bạn đã mở lại.');
+    } catch (error) {
+      setReturnError(error instanceof Error ? error.message : 'Chưa thể xác nhận hoàn trả. Vui lòng tải lại trang.');
+    } finally {
+      setConfirmingReturn(false);
+    }
+  };
+
   const finishAction = (updated: RequestResponse, message: string) => {
     applyUpdate(updated);
     setOpenDialog(null);
@@ -187,8 +205,18 @@ function TransactionProgressView({
               ? 'Giao dịch đã huỷ vì bạn chưa xác nhận gửi hàng đúng giờ.'
               : `Giao dịch đã huỷ vì ${partnerName} chưa xác nhận gửi hàng đúng giờ. Bạn liên hệ hãng vận chuyển để thu hồi sớm nhé.`}
             {reopenAt ? ` Bài của bạn sẽ tự mở lại lúc ${formatDeadline(reopenAt)}.` : ''}
-            {!missedShipmentWindow ? ' Nếu chưa nhận lại món, bạn có thể chủ động ẩn bài nhé.' : ''}
           </Alert>
+        </div>
+      ) : null}
+      {request.status === 'CANCELLED' && request.awaitingShipmentReturn ? (
+        <div className="mb-4 space-y-2">
+          <Alert tone="warning">
+            Bài của món bạn đã gửi đang ẩn. Chỉ xác nhận khi bạn đã nhận lại món và có thể đăng lại.
+          </Alert>
+          <Button disabled={confirmingReturn} onClick={() => void confirmReturn()}>
+            Tôi đã nhận lại món
+          </Button>
+          {returnError && <Alert tone="error">{returnError}</Alert>}
         </div>
       ) : null}
       {request.flags?.includes('ITEM_UNDER_REVIEW') && !affectedByShipmentTimeout ? (

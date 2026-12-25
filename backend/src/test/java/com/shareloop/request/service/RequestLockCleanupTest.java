@@ -128,6 +128,23 @@ class RequestLockCleanupTest {
     }
 
     @Test
+    void lockAfterShipment_holdsOnlyShippedItem() {
+        Request shipping = request(3L, 100L, LOCKED_USER_ID, 200L, RequestStatus.AWAITING_HANDOVER);
+        ReflectionTestUtils.setField(shipping, "deliveryMethod", "SHIPPING");
+        ReflectionTestUtils.setField(shipping, "donorShippedAt", java.time.Instant.now());
+        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(shipping));
+        when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of());
+        itemOwnedBy(100L, OTHER_USER_ID);
+
+        requestService.cancelOpenRequestsOfLockedUser(LOCKED_USER_ID);
+
+        assertThat(shipping.getStatus()).isEqualTo(RequestStatus.CANCELLED);
+        verify(itemService).holdForExchangeShipping(100L, 3L);
+        verify(itemService, org.mockito.Mockito.never()).holdForExchangeShipping(200L, 3L);
+    }
+
+    @Test
     @DisplayName("Yêu cầu PENDING bị huỷ nhưng không nhả món nào vì chưa giữ chỗ")
     void cancelOpenRequestsOfLockedUser_whenRequestPending_cancelsWithoutReleasingItems() {
         // given
