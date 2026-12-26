@@ -47,12 +47,14 @@ Không đổi hình thức qua API sửa bài đăng. Hình thức chỉ đổi 
    thành `SWAP`. Endpoint nằm ở module chat: `POST /requests/{requestId}/offer-changes` và
    `.../offer-changes/{messageId}/accept|decline`, xem `docs/api/chat.md` mục 4–6. Kết quả giống hệt nhánh Cho →
    Trao đổi của `select`: trừ `POST_FEE` của chủ bài, bài và yêu cầu thành `SWAP`, `offeredItemId` được gán, món đề
-   nghị `RESERVED`, các yêu cầu `PENDING` khác dùng cùng món bị `CANCELLED`. Không kiểm hạn mức bài theo hạng.
+   nghị `RESERVED`, các yêu cầu `PENDING` khác dùng cùng món bị `CANCELLED`.
 
 Người gửi yêu cầu được "gửi chéo loại" (CD-01): kèm món khi xin bài `GIVE`, hoặc không kèm món khi xin bài `SWAP`.
 `requests.type` là **loại giao dịch**: lúc tạo bằng loại bài, rồi đổi theo hai đường trên. Hình thức hiện tại của bài
 xem ở `RequestResponse.itemOfferType`; phí chủ bài phải trả nếu chuyển sang Trao đổi xem ở `conversionFee` (frontend
 không tự viết cứng phí).
+
+Cả hai đường chuyển sang Trao đổi dùng `ItemService.nextPostFee` theo hạng và số bài Trao đổi đang hoạt động, loại trừ bài đang chuyển. Nếu sổ cái đã ghi phí đăng cho bài này thì phí chuyển bằng 0. Khi xác nhận, gửi tham số truy vấn `expectedConversionFee` bằng giá đã hiển thị, kể cả 0. Máy chủ tính lại dưới khoá ví. Thiếu giá hoặc giá thay đổi thì trả `409 REQUEST_CONVERSION_FEE_CHANGED` với `details.conversionFee` để người dùng xem và xác nhận lại. Chỉ ghi sổ và trừ Credit khi phí dương.
 
 ---
 
@@ -175,12 +177,12 @@ Chủ bài đăng chọn đúng một người nhận cho bài đăng (F10 bư�
 - **Hành vi nghiệp vụ:**
   - **Chuyển đổi hình thức Cho ↔ Trao đổi (CD-01 … CD-07):**
     - **Cho → Trao đổi (CD-02, CD-06):** Chủ bài Cho (`offer_type = 'GIVE'`) chọn yêu cầu có kèm món (`offeredItemId != null`):
-      - Trừ 5 Credit phí đăng bài (`POST_FEE`) từ ví của chủ bài ngay lúc chọn. Nếu số dư khả dụng không đủ, giao dịch không được chọn và trả lỗi `402 WALLET_INSUFFICIENT_BALANCE`.
+      - Thu phí đăng bài (`POST_FEE`) theo giá đã xác nhận. Thiếu Credit thì trả `402 WALLET_INSUFFICIENT_BALANCE` và giữ nguyên yêu cầu.
       - Bài đăng tự động đổi sang `SWAP` (`offer_type = 'SWAP'`).
       - Yêu cầu được chọn đổi sang `SWAP` (`type = 'SWAP'`).
       - Cả 2 món (`itemId` và `offeredItemId`) đều chuyển sang `RESERVED`.
     - **Trao đổi → Cho (CD-04):** Chủ bài Trao đổi (`offer_type = 'SWAP'`) chọn yêu cầu không kèm món (`offeredItemId == null`):
-      - Không hoàn lại 5 Credit phí đăng bài đã nộp trước đó.
+      - Không hoàn lại phí đăng bài đã nộp trước đó.
       - Bài đăng tự động đổi sang `GIVE` (`offer_type = 'GIVE'`).
       - Yêu cầu được chọn đổi sang `GIVE` (`type = 'GIVE'`).
       - Chỉ 1 món (`itemId`) chuyển sang `RESERVED`.
@@ -200,7 +202,8 @@ Chủ bài đăng chọn đúng một người nhận cho bài đăng (F10 bư�
   - Các người nhận bị từ chối nhận thông báo `REQUEST_REJECTED`.
 - **Thành công:** `200 OK`, trả về `RequestResponse` của yêu cầu được chọn (`status = RESERVED`).
 - **Lỗi:**
-  - `402 WALLET_INSUFFICIENT_BALANCE`: Số dư Credit của chủ bài không đủ 5 Credit để chuyển từ Cho sang Trao đổi (CD-02, CD-06).
+  - `402 WALLET_INSUFFICIENT_BALANCE`: Chủ bài thiếu Credit để chuyển sang Trao đổi.
+  - `409 REQUEST_CONVERSION_FEE_CHANGED`: Thiếu giá xác nhận hoặc giá đã thay đổi.
   - `403 REQUEST_FORBIDDEN`: Không phải chủ bài đăng.
   - `404 REQUEST_NOT_FOUND`: Không tìm thấy yêu cầu.
   - `404 REQUEST_ITEM_NOT_FOUND`: Không tìm thấy bài đăng liên quan.
@@ -574,7 +577,7 @@ Backend tính sẵn theo người đang gọi API, frontend không tự so giờ
 | `offeredItemAreaId` | number? | Khu vực công khai của bài đăng được đem đổi. Rỗng nếu không kèm món hoặc không tra được bài |
 | `type` | string | Loại **giao dịch**, `GIVE` hoặc `SWAP`. Lúc tạo bằng loại bài; đổi khi chủ bài chọn người hoặc đồng ý đề nghị đổi món trong chat |
 | `itemOfferType` | string? | Hình thức **hiện tại** của bài chính, `GIVE` hoặc `SWAP`. Khác `type` khi người xin gửi chéo loại (CD-01) và chưa được chọn. `null` khi không tra được bài |
-| `conversionFee` | number? | Số Credit chủ bài sẽ trả nếu giao dịch chuyển sang Trao đổi: bằng `post_fee` khi `itemOfferType = GIVE`, bằng `0` khi `SWAP`. Đọc từ cấu hình, frontend không tự viết cứng. Không phải số dư ví. `null` khi `itemOfferType = null` |
+| `conversionFee` | number? | Phí chuyển sang Trao đổi theo ngưỡng của chủ bài. Bằng 0 nếu bài đã trả phí đăng, đang là `SWAP` hoặc mức phí bằng 0. `null` khi thiếu thông tin bài |
 | `status` | string | Trạng thái (`PENDING`, `RESERVED`, `AWAITING_LOGISTICS`, `LOGISTICS_CONFIRMED`, `AWAITING_HANDOVER`, `COMPLETED`, ...) |
 | `deliveryMethod` | string? | `IN_PERSON` hoặc `SHIPPING` |
 | `meetingPlace` | string? | Địa điểm hẹn giao nhận |

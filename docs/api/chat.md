@@ -197,7 +197,7 @@ Lấy danh sách thẻ sản phẩm ghim ở đầu khung chat (CH-06).
 ## Đề nghị đưa món vào đổi (Cho → Trao đổi trong chat)
 
 Giao dịch Cho đã chọn người (chat đã mở), người nhận muốn đưa một món của mình vào đổi. Chủ bài nhận đề nghị ngay
-trong chat; đồng ý thì trả phí đăng Trao đổi (`post_fee`) và giao dịch chuyển thành Trao đổi. Quy tắc chuyển đổi chung
+trong chat. Khi đồng ý, chủ bài xác nhận phí đăng và giao dịch chuyển thành Trao đổi. Quy tắc chuyển đổi chung
 xem `docs/api/request.md`, mục "Chuyển đổi hình thức Cho ↔ Trao đổi".
 
 Đề nghị là một tin nhắn `kind = OFFER_CHANGE`, `refItemId` = món đề nghị, `offerStatus` đi theo vòng:
@@ -281,19 +281,19 @@ Chủ bài đồng ý đề nghị; giao dịch Cho chuyển thành Trao đổi.
 - **Xác thực:** Bắt buộc JWT. **Chỉ chủ bài** (`donorId`).
 - **Hành vi** (một transaction, theo thứ tự):
   1. Kiểm lại giao dịch (vẫn `GIVE`, vẫn `RESERVED` / `AWAITING_LOGISTICS`) và món đề nghị (vẫn hợp lệ).
-  2. Trừ `post_fee` Credit của chủ bài (`credit_ledger` loại `POST_FEE`). Thiếu tiền thì trả `402` và **không đổi gì**,
-     đề nghị vẫn `PENDING`.
+  2. So sánh tham số truy vấn `expectedConversionFee` với phí tính lại theo ngưỡng và lịch sử thu phí của bài. Nếu trùng và phí dương, trừ Credit của chủ bài (`credit_ledger` loại `POST_FEE`). Thiếu tiền hoặc sai giá thì đề nghị vẫn `PENDING`.
   3. Bài chính chuyển `offer_type = SWAP`; giao dịch `type = SWAP`, `offeredItemId` = món đề nghị.
   4. Món đề nghị chuyển `RESERVED`. Lỗi ở bước này thì cả transaction hoàn tác, kể cả tiền.
   5. Các yêu cầu `PENDING` khác dùng cùng món đề nghị bị `CANCELLED` (thông báo `REQUEST_CANCELLED`).
   6. Đề nghị thành `ACCEPTED`; chat có tin `SYSTEM` "Chủ bài đã đồng ý trao đổi với [tên món]. Giao dịch chuyển sang
      Trao đổi."; người nhận nhận thông báo `OFFER_CHANGE_ACCEPTED`.
-  - Không kiểm hạn mức bài theo hạng (giống chọn người nhận). Sau khi đồng ý, `GET /pinned-items` ghim đủ 2 món; điểm uy
+  - Sau khi đồng ý, `GET /pinned-items` ghim đủ 2 món. Điểm uy
     tín khi hoàn tất tính theo `SWAP` (CD-07).
 - **Thành công:** `200 OK`, trả về `RequestResponse` mới (`type = SWAP`, có `offeredItemId`, `itemOfferType = SWAP`,
   `conversionFee = 0`).
 - **Lỗi:**
-  - `402 WALLET_INSUFFICIENT_BALANCE`: Chủ bài không đủ Credit khả dụng để trả `post_fee`.
+  - `402 WALLET_INSUFFICIENT_BALANCE`: Chủ bài không đủ Credit khả dụng.
+  - `409 REQUEST_CONVERSION_FEE_CHANGED`: Thiếu giá xác nhận hoặc giá thay đổi. Hiển thị `details.conversionFee` và chờ xác nhận lại.
   - `403 CHAT_FORBIDDEN`: Người gọi không phải chủ bài.
   - `404 CHAT_REQUEST_NOT_FOUND`: Giao dịch không tồn tại.
   - `409 CHAT_OFFER_CHANGE_NOT_FOUND`: `messageId` không thuộc giao dịch này hoặc không phải tin `OFFER_CHANGE`.

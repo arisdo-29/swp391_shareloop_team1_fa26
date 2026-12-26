@@ -75,9 +75,11 @@ export const chatApi = {
   },
 
   // Chủ bài đồng ý: backend trừ phí đăng Trao đổi và trả RequestResponse mới (type SWAP).
-  async acceptOfferChange(requestId: number, messageId: number) {
+  async acceptOfferChange(requestId: number, messageId: number, expectedConversionFee?: number | null) {
     const { data } = await http.post<RequestResponse>(
       `/api/v1/requests/${requestId}/offer-changes/${messageId}/accept`,
+      undefined,
+      { params: { expectedConversionFee } },
     );
     return data;
   },

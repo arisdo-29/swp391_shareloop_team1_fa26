@@ -158,6 +158,31 @@ class OfferChangeIT extends IntegrationTest {
     }
 
     @Test
+    void accept_whenFeeChanges_keepsOfferPendingUntilOwnerConfirmsNewPrice() throws Exception {
+        givenReservedGiveTransaction(DONOR_BALANCE);
+        long offerId = proposeAndReadId();
+        mockMvc.perform(get("/api/v1/requests/{id}", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversionFee").value(postFee()));
+        for (int i = 0; i < configService.getInt(ConfigKey.MAX_ACTIVE_ITEMS_BRONZE); i++) {
+            insertItem(donorId, "SWAP", "APPROVED");
+        }
+        int newFee = configService.getInt(ConfigKey.POST_FEE_OVER_QUOTA);
+        acceptViaApi(donorId, offerId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REQUEST_CONVERSION_FEE_CHANGED"))
+                .andExpect(jsonPath("$.details.conversionFee").value(newFee));
+        assertThat(queryOfferStatus(offerId)).isEqualTo("PENDING");
+        assertThat(queryItemOfferType(mainItemId)).isEqualTo("GIVE");
+        assertThat(countPostFeeLedger(donorId)).isZero();
+
+        acceptWithFee(donorId, offerId, newFee).andExpect(status().isOk());
+        acceptWithFee(donorId, offerId, newFee).andExpect(status().isConflict());
+        assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE - newFee);
+        assertThat(countPostFeeLedger(donorId)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Chủ bài thiếu Credit: 402, không đổi gì, đề nghị vẫn PENDING, số dư không đổi")
     void accept_whenDonorLacksCredit_returns402AndChangesNothing() throws Exception {
         // given
@@ -372,8 +397,13 @@ class OfferChangeIT extends IntegrationTest {
     }
 
     private ResultActions acceptViaApi(long userId, long offerId) throws Exception {
+        return acceptWithFee(userId, offerId, postFee());
+    }
+
+    private ResultActions acceptWithFee(long userId, long offerId, int fee) throws Exception {
         return mockMvc.perform(post("/api/v1/requests/{requestId}/offer-changes/{messageId}/accept", requestId, offerId)
-                .header("Authorization", token(userId)));
+                .header("Authorization", token(userId))
+                .param("expectedConversionFee", String.valueOf(fee)));
     }
 
     private void scheduleAndConfirmLogistics() throws Exception {

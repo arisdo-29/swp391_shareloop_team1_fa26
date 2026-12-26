@@ -802,10 +802,10 @@ class ChatServiceTest {
                             OFFERED_ITEM_ID, "Giày thể thao", OfferType.SWAP, ItemStatus.RESERVED, null, RECEIVER_ID));
 
             // when
-            chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID);
+            chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID, 5);
 
             // then
-            verify(requestService).acceptOfferedItemInChat(REQUEST_ID, DONOR_ID, OFFERED_ITEM_ID);
+            verify(requestService).acceptOfferedItemInChat(REQUEST_ID, DONOR_ID, OFFERED_ITEM_ID, 5);
             assertThat(offer.getOfferStatus()).isEqualTo(Message.OFFER_ACCEPTED);
             verify(messageRepository)
                     .save(argThat(m ->
@@ -819,11 +819,11 @@ class ChatServiceTest {
             when(requestService.getChatContextForUpdate(REQUEST_ID)).thenReturn(reservedGiveContext());
             Message offer = Message.offerChange(REQUEST_ID, RECEIVER_ID, OFFERED_ITEM_ID, null);
             when(messageRepository.findByIdForUpdate(MESSAGE_ID)).thenReturn(Optional.of(offer));
-            when(requestService.acceptOfferedItemInChat(REQUEST_ID, DONOR_ID, OFFERED_ITEM_ID))
+            when(requestService.acceptOfferedItemInChat(REQUEST_ID, DONOR_ID, OFFERED_ITEM_ID, 5))
                     .thenThrow(new BusinessException(RequestErrorCode.REQUEST_ITEM_NOT_AVAILABLE));
 
             // when & then
-            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID))
+            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID, 5))
                     .isInstanceOf(BusinessException.class);
             assertThat(offer.getOfferStatus()).isEqualTo(Message.OFFER_PENDING);
             verify(messageRepository, never()).save(any(Message.class));
@@ -836,11 +836,11 @@ class ChatServiceTest {
             when(requestService.getChatContextForUpdate(REQUEST_ID)).thenReturn(reservedGiveContext());
 
             // when & then
-            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, RECEIVER_ID))
+            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, RECEIVER_ID, 5))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(e ->
                             assertThat(((BusinessException) e).getErrorCode()).isEqualTo(ChatErrorCode.CHAT_FORBIDDEN));
-            verify(requestService, never()).acceptOfferedItemInChat(anyLong(), anyLong(), anyLong());
+            verify(requestService, never()).acceptOfferedItemInChat(anyLong(), anyLong(), anyLong(), any());
         }
 
         @Test
@@ -852,7 +852,7 @@ class ChatServiceTest {
             when(messageRepository.findByIdForUpdate(MESSAGE_ID)).thenReturn(Optional.of(offerOfOtherRequest));
 
             // when & then
-            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID))
+            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID, 5))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                             .isEqualTo(ChatErrorCode.CHAT_OFFER_CHANGE_NOT_FOUND));
@@ -868,7 +868,7 @@ class ChatServiceTest {
             when(messageRepository.findByIdForUpdate(MESSAGE_ID)).thenReturn(Optional.of(offer));
 
             // when & then
-            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID))
+            assertThatThrownBy(() -> chatService.acceptOfferChange(REQUEST_ID, MESSAGE_ID, DONOR_ID, 5))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                             .isEqualTo(ChatErrorCode.CHAT_OFFER_CHANGE_NOT_PENDING));
@@ -930,7 +930,7 @@ class ChatServiceTest {
                             anyString(),
                             anyString(),
                             eq("/requests/100"));
-            verify(requestService, never()).acceptOfferedItemInChat(anyLong(), anyLong(), anyLong());
+            verify(requestService, never()).acceptOfferedItemInChat(anyLong(), anyLong(), anyLong(), any());
         }
     }
 

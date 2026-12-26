@@ -206,6 +206,23 @@ describe('hộp Xác nhận chọn người', () => {
     expect(refreshWallet).not.toHaveBeenCalled();
   });
 
+  it('khi phí thay đổi, hiện giá mới và chỉ gửi lại sau khi xác nhận', async () => {
+    vi.mocked(requestApi.select).mockRejectedValueOnce({
+      status: 409,
+      code: 'REQUEST_CONVERSION_FEE_CHANGED',
+      details: { conversionFee: 10 },
+    });
+    renderActivities();
+    const dialog = await openSelectDialog('Tester 3');
+    const button = within(dialog).getByRole('button', { name: 'Xác nhận' });
+    fireEvent.click(button);
+    expect(await within(dialog).findByText(/10 Credit phí đăng/)).toBeTruthy();
+    expect(requestApi.select).toHaveBeenCalledTimes(1);
+    expect(requestApi.select).toHaveBeenCalledWith(502, 10, 7);
+    fireEvent.click(button);
+    expect(requestApi.select).toHaveBeenLastCalledWith(502, 10, 10);
+  });
+
   it('chọn thành công thì tải lại ví', async () => {
     // given
     vi.mocked(requestApi.select).mockResolvedValue({ ...swapOfferRequest, type: 'SWAP', status: 'RESERVED' });
@@ -217,6 +234,6 @@ describe('hộp Xác nhận chọn người', () => {
 
     // then
     await vi.waitFor(() => expect(refreshWallet).toHaveBeenCalledTimes(1));
-    expect(requestApi.select).toHaveBeenCalledWith(502, 10);
+    expect(requestApi.select).toHaveBeenCalledWith(502, 10, 7);
   });
 });

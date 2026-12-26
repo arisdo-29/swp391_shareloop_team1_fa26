@@ -43,7 +43,7 @@ class OfferedItemUnavailableIT extends IntegrationTest {
         long requestR2 = pendingRequest(itemQ, receiverB, itemX);
 
         // when: A chọn R1, món X bị giữ chỗ
-        requestService.selectReceiver(requestR1, donorA);
+        requestService.selectReceiver(requestR1, donorA, null);
         entityManager.flush();
 
         // then: R2 tự huỷ, B và chủ bài C mỗi người nhận đúng một thông báo huỷ, không ai nhận hai thông báo cho R2
@@ -69,7 +69,7 @@ class OfferedItemUnavailableIT extends IntegrationTest {
                 .update();
 
         // when: B chọn D, bài X sang RESERVED ở giao dịch khác
-        requestService.selectReceiver(requestR3, receiverB);
+        requestService.selectReceiver(requestR3, receiverB, null);
         entityManager.flush();
 
         // then: yêu cầu R2 đang dùng X tự huỷ, B và C đều được báo

@@ -11,6 +11,8 @@ import com.shareloop.request.dto.CreateRequest;
 import com.shareloop.setting.ConfigKey;
 import com.shareloop.setting.service.ConfigService;
 import com.shareloop.support.IntegrationTest;
+import com.shareloop.wallet.entity.CreditTxType;
+import com.shareloop.wallet.service.CreditService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -50,6 +53,9 @@ class OfferTypeConversionIT extends IntegrationTest {
 
     @Autowired
     ConfigService configService;
+
+    @Autowired
+    CreditService creditService;
 
     private final List<Long> createdRequestIds = new ArrayList<>();
     private final List<Long> createdItemIds = new ArrayList<>();
@@ -207,6 +213,47 @@ class OfferTypeConversionIT extends IntegrationTest {
         assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE);
     }
 
+    @Test
+    void selectReceiver_whenQuotaChanges_requiresNewConfirmationAndChargesOnce() throws Exception {
+        long donorId = insertUser(DONOR_BALANCE);
+        long receiverId = insertUser(0);
+        long itemId = insertItem(donorId, "GIVE", "APPROVED");
+        long offeredItemId = insertItem(receiverId, "GIVE", "APPROVED");
+        JsonNode quote = createRequestViaApi(itemId, receiverId, new CreateRequest(offeredItemId));
+        long requestId = quote.get("id").asLong();
+        int initialFee = quote.get("conversionFee").asInt();
+        assertThat(initialFee).isEqualTo(postFee());
+
+        for (int i = 0; i < configService.getInt(ConfigKey.MAX_ACTIVE_ITEMS_BRONZE); i++) {
+            insertItem(donorId, "SWAP", "APPROVED");
+        }
+        int newFee = configService.getInt(ConfigKey.POST_FEE_OVER_QUOTA);
+        selectWithFee(requestId, donorId, initialFee)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REQUEST_CONVERSION_FEE_CHANGED"))
+                .andExpect(jsonPath("$.details.conversionFee").value(newFee));
+        assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE);
+        assertThat(queryItemOfferType(itemId)).isEqualTo("GIVE");
+        assertThat(queryItemStatus(offeredItemId)).isEqualTo("APPROVED");
+
+        selectWithFee(requestId, donorId, newFee).andExpect(status().isOk());
+        selectWithFee(requestId, donorId, newFee).andExpect(status().isConflict());
+        assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE - newFee);
+        assertThat(creditService.getPostFeePaidByItem(List.of(itemId))).containsEntry(itemId, (long) newFee);
+    }
+
+    @Test
+    void selectReceiver_whenAlreadyPaid_skipsWalletDebit() throws Exception {
+        long donorId = insertUser(DONOR_BALANCE);
+        long receiverId = insertUser(0);
+        long paidItem = insertItem(donorId, "GIVE", "APPROVED");
+        creditService.spend(donorId, postFee(), CreditTxType.POST_FEE, paidItem);
+        long offeredItem = insertItem(receiverId, "GIVE", "APPROVED");
+        JsonNode paid = createRequestViaApi(paidItem, receiverId, new CreateRequest(offeredItem));
+        assertThat(paid.get("conversionFee").asInt()).isZero();
+        selectWithFee(paid.get("id").asLong(), donorId, 0).andExpect(status().isOk());
+        assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE - postFee());
+    }
     // ---------- Tiện ích hỗ trợ test ----------
 
     private int postFee() {
@@ -225,10 +272,14 @@ class OfferTypeConversionIT extends IntegrationTest {
         return json;
     }
 
-    private org.springframework.test.web.servlet.ResultActions selectViaApi(long requestId, long donorId)
-            throws Exception {
-        return mockMvc.perform(post("/api/v1/requests/{id}/select", requestId).header("Authorization", token(donorId)))
-                .andExpect(status().isOk());
+    private ResultActions selectViaApi(long requestId, long donorId) throws Exception {
+        return selectWithFee(requestId, donorId, postFee()).andExpect(status().isOk());
+    }
+
+    private ResultActions selectWithFee(long requestId, long donorId, int fee) throws Exception {
+        return mockMvc.perform(post("/api/v1/requests/{id}/select", requestId)
+                .header("Authorization", token(donorId))
+                .param("expectedConversionFee", String.valueOf(fee)));
     }
 
     private String token(long userId) {

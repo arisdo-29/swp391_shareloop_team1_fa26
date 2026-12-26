@@ -336,13 +336,14 @@ public class ChatService {
      *     CHAT_OFFER_CHANGE_NOT_PENDING nếu tin không hợp lệ, các lỗi của acceptOfferedItemInChat
      */
     @Transactional
-    public RequestResponse acceptOfferChange(long requestId, long messageId, Long currentUserId) {
+    public RequestResponse acceptOfferChange(
+            long requestId, long messageId, Long currentUserId, Integer expectedConversionFee) {
         RequestChatContext context = requireChatParty(requestId, currentUserId);
         requireDonor(context, currentUserId);
         Message offer = findPendingOfferChange(requestId, messageId);
 
-        RequestResponse response =
-                requestService.acceptOfferedItemInChat(requestId, currentUserId, offer.getRefItemId());
+        RequestResponse response = requestService.acceptOfferedItemInChat(
+                requestId, currentUserId, offer.getRefItemId(), expectedConversionFee);
 
         offer.accept();
         messageRepository.save(offer);

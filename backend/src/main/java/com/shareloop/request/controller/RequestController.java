@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -111,8 +112,11 @@ public class RequestController {
      */
     @Operation(summary = "Chủ bài đăng chọn người nhận cho món đồ")
     @PostMapping("/api/v1/requests/{id}/select")
-    public RequestResponse select(@PathVariable long id, @CurrentUserId Long currentUserId) {
-        return requestService.selectReceiver(id, currentUserId);
+    public RequestResponse select(
+            @PathVariable long id,
+            @CurrentUserId Long currentUserId,
+            @RequestParam(required = false) Integer expectedConversionFee) {
+        return requestService.selectReceiver(id, currentUserId, expectedConversionFee);
     }
 
     @Operation(summary = "Người gửi yêu cầu thay món đề nghị trước khi chốt lịch")

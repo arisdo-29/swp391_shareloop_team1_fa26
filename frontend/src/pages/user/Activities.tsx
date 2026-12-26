@@ -20,7 +20,13 @@ import {
   TypeBadge,
 } from '../../components/ui';
 import { ConversionTopUpNotice, OfferConversionWarning } from '../../components/OfferConversionNotice';
-import { offerConversion, requestOfferLabel, selectionQuestion } from '../../utils/requestOffer';
+import {
+  conversionFeeChangedMessage,
+  offerConversion,
+  requestOfferLabel,
+  selectionQuestion,
+  updatedConversionFee,
+} from '../../utils/requestOffer';
 import { DialogFrame } from '../../components/Dialog';
 import { ChangeOfferedItem } from '../../components/transaction/ChangeOfferedItem';
 import { toast } from '../../components/toast';
@@ -589,7 +595,7 @@ export function Activities() {
     setAcceptNeedsTopUp(false);
     setSelectNotice('');
     try {
-      const selected = await requestApi.select(numericRequestId, currentUserId);
+      const selected = await requestApi.select(numericRequestId, currentUserId, request.conversionFee);
       setApiRequestsByItem((current) => ({
         ...current,
         [request.itemId]: (current[request.itemId] ?? []).map((entry) =>
@@ -620,6 +626,15 @@ export function Activities() {
       setAcceptConfirmId('');
     } catch (error) {
       const apiError = error as ApiError;
+      const fee = updatedConversionFee(apiError);
+      if (fee !== null) {
+        setApiRequestsByItem((current) => ({
+          ...current,
+          [request.itemId]: (current[request.itemId] ?? []).map((entry) => ({ ...entry, conversionFee: fee })),
+        }));
+        setAcceptError(conversionFeeChangedMessage);
+        return;
+      }
       if (apiError.code === WALLET_INSUFFICIENT_BALANCE) {
         setAcceptNeedsTopUp(true);
         return;

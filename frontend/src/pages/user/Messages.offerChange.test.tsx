@@ -257,9 +257,27 @@ describe('chủ bài trả lời đề nghị đổi món', () => {
     await userEvents.click(within(dialog).getByRole('button', { name: 'Đồng ý' }));
 
     // then
-    expect(chatApi.acceptOfferChange).toHaveBeenCalledWith(101, 31);
+    expect(chatApi.acceptOfferChange).toHaveBeenCalledWith(101, 31, 7);
     await vi.waitFor(() => expect(chatApi.pinnedItems).toHaveBeenCalledTimes(2));
     expect(refreshWallet).toHaveBeenCalledTimes(1);
+  });
+
+  it('phí đổi về 0 thì hiện miễn phí và chờ đồng ý lại', async () => {
+    const userEvents = userEvent.setup();
+    vi.mocked(chatApi.acceptOfferChange).mockRejectedValueOnce({
+      status: 409,
+      code: 'REQUEST_CONVERSION_FEE_CHANGED',
+      details: { conversionFee: 0 },
+    });
+    await renderMessages(DONOR_ID, request(), [pendingOffer]);
+    await userEvents.click(await screen.findByRole('button', { name: 'Đồng ý' }));
+    const dialog = screen.getByRole('dialog', { name: 'Đồng ý trao đổi' });
+    const button = within(dialog).getByRole('button', { name: 'Đồng ý' });
+    await userEvents.click(button);
+    expect(await within(dialog).findByText(/không phải trả phí đăng/)).toBeTruthy();
+    expect(chatApi.acceptOfferChange).toHaveBeenCalledTimes(1);
+    await userEvents.click(button);
+    expect(chatApi.acceptOfferChange).toHaveBeenLastCalledWith(101, 31, 0);
   });
 
   it('thiếu Credit thì báo nạp, hộp vẫn mở và đề nghị vẫn chờ', async () => {

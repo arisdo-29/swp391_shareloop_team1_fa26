@@ -539,11 +539,15 @@ public class RequestService {
      * @return RequestResponse của yêu cầu sau khi được chọn
      */
     @Transactional
-    public RequestResponse selectReceiver(long requestId, long currentUserId) {
+    public RequestResponse selectReceiver(long requestId, long currentUserId, Integer expectedConversionFee) {
         Request selectedRequest = requestRepository
                 .findById(requestId)
                 .orElseThrow(() -> new BusinessException(RequestErrorCode.REQUEST_NOT_FOUND));
 
+        // Cùng thứ tự với luồng đăng bài: khoá ví trước khi đếm bài và khoá món.
+        if (selectedRequest.getOfferedItemId() != null && "GIVE".equals(selectedRequest.getType())) {
+            creditService.lockWalletRow(currentUserId);
+        }
         // Khoá bài và món đổi trước mọi kiểm tra và ghi (C3): thao tác cùng lúc chạy lần lượt, luồng sau thấy dữ liệu
         // mới.
         itemService.lockForSelection(selectedRequest.getItemId(), selectedRequest.getOfferedItemId());
@@ -591,7 +595,7 @@ public class RequestService {
         boolean isSwapToGive = "SWAP".equals(item.offerType()) && selectedRequest.getOfferedItemId() == null;
 
         if (isGiveToSwap) {
-            convertGiveToSwap(selectedRequest, currentUserId);
+            convertGiveToSwap(selectedRequest, currentUserId, expectedConversionFee);
         } else if (isSwapToGive) {
             // CD-04: Chuyển sang GIVE, không hoàn lại phí đăng bài đã nộp trước đó.
             itemService.convertOfferType(selectedRequest.getItemId(), OfferType.GIVE);
@@ -679,16 +683,16 @@ public class RequestService {
 
     /**
      * Chủ bài đồng ý đề nghị đưa món của người nhận vào đổi trong chat: giao dịch Cho chuyển thành Trao đổi (CD-02,
-     * CD-06). Chủ bài trả POST_FEE, bài chính chuyển SWAP, món đề nghị được giữ chỗ; mọi bước nằm trong một transaction
-     * nên lỗi ở bước nào (kể cả giữ chỗ món) cũng hoàn tác cả tiền đã trừ. Không kiểm hạn mức bài theo hạng, giống
-     * selectReceiver. Trạng thái đề nghị và tin nhắn hệ thống do module chat ghi.
+     * CD-06). Dùng cùng báo giá với selectReceiver. Thu phí, đổi hình thức và giữ chỗ món trong một transaction.
+     * Trạng thái đề nghị và tin nhắn hệ thống do module chat ghi.
      *
      * @throws BusinessException REQUEST_FORBIDDEN nếu không phải chủ bài, REQUEST_OFFER_CHANGE_NOT_ALLOWED nếu giao
      *     dịch không còn là Cho hoặc đã qua giai đoạn chốt lịch, REQUEST_ITEM_NOT_AVAILABLE nếu món đề nghị không còn
      *     hợp lệ, WALLET_INSUFFICIENT_BALANCE nếu chủ bài thiếu Credit
      */
     @Transactional
-    public RequestResponse acceptOfferedItemInChat(long requestId, long donorId, long offeredItemId) {
+    public RequestResponse acceptOfferedItemInChat(
+            long requestId, long donorId, long offeredItemId, Integer expectedConversionFee) {
         Request request = loadRequestForUpdate(requestId);
         ItemSnapshot item = findItemSnapshot(request.getItemId())
                 .orElseThrow(() -> new BusinessException(RequestErrorCode.REQUEST_ITEM_NOT_FOUND));
@@ -700,7 +704,9 @@ public class RequestService {
         requireOfferChangeAllowed(request);
         requireValidOfferedItem(offeredItemId, request.getReceiverId(), request.getItemId());
 
-        convertGiveToSwap(request, donorId);
+        creditService.lockWalletRow(donorId);
+        itemService.lockForSelection(request.getItemId(), offeredItemId);
+        convertGiveToSwap(request, donorId, expectedConversionFee);
         request.attachOfferedItem(offeredItemId);
         Request saved = requestRepository.save(request);
 
@@ -902,18 +908,29 @@ public class RequestService {
         }
     }
 
-    // Cho → Trao đổi (CD-02, CD-06): chủ bài trả POST_FEE như khi đăng bài Trao đổi, rồi đổi loại bài và loại giao
-    // dịch.
-    // Trừ tiền trước để thiếu Credit thì ném WALLET_INSUFFICIENT_BALANCE khi chưa đổi gì.
-    private void convertGiveToSwap(Request request, long donorId) {
-        if (creditService != null) {
-            int postFee = configService.getInt(ConfigKey.POST_FEE);
-            creditService.spend(donorId, postFee, CreditTxType.POST_FEE, request.getItemId());
+    // Cả hai đường chuyển sang Trao đổi đều tính lại phí dưới khoá ví trước khi đổi bài.
+    private void convertGiveToSwap(Request request, long donorId, Integer expectedConversionFee) {
+        long itemId = request.getItemId();
+        int postFee = swapConversionFee(donorId, itemId);
+        if (!java.util.Objects.equals(expectedConversionFee, postFee)) {
+            throw new BusinessException(
+                    RequestErrorCode.REQUEST_CONVERSION_FEE_CHANGED, null, null, Map.of("conversionFee", postFee));
         }
-        itemService.convertOfferType(request.getItemId(), OfferType.SWAP);
+        if (postFee > 0) {
+            creditService.spend(donorId, postFee, CreditTxType.POST_FEE, itemId);
+        }
+        itemService.convertOfferType(itemId, OfferType.SWAP);
         request.convertType("SWAP");
     }
 
+    private int swapConversionFee(long donorId, long itemId) {
+        // Sổ cái ghi cả phí đăng ban đầu và phí chuyển hình thức của các phiên bản trước.
+        if (creditService != null
+                && creditService.getPostFeePaidByItem(List.of(itemId)).getOrDefault(itemId, 0L) > 0) {
+            return 0;
+        }
+        return itemService.nextPostFee(donorId, OfferType.SWAP, itemId);
+    }
     // Báo cho module chat tự huỷ đề nghị đổi món còn PENDING khi giao dịch đã chốt lịch hoặc bị huỷ. Gọi cả khi giao
     // dịch đã qua giai đoạn thương lượng từ trước cũng không sao: lúc đó không còn đề nghị PENDING nào để huỷ.
     // eventPublisher null hoặc id null chỉ gặp ở unit test dựng service rút gọn hoặc entity chưa lưu.
@@ -3408,7 +3425,7 @@ public class RequestService {
         String donorAvatarUrl = findAvatarUrl(response.donorId());
         String receiverAvatarUrl = findAvatarUrl(response.receiverId());
         boolean disputeExpired = isComplaintWindowClosed(response.complaintDeadline());
-        Integer conversionFee = conversionFeeOf(response.itemOfferType());
+        Integer conversionFee = conversionFeeOf(response);
         return response.withExtraInfo(donorAvatarUrl, receiverAvatarUrl, disputeExpired, handoverMedia, conversionFee)
                 .withDeadlines(deadlineCalculator.of(request))
                 .withShipping(shippingInfoFor(request, response, viewerId));
@@ -3446,18 +3463,15 @@ public class RequestService {
                 request.needsGiftReceipt());
     }
 
-    // Phí chủ bài trả nếu giao dịch chuyển sang Trao đổi (CD-02): bài đang GIVE thì trả POST_FEE như khi đăng bài
-    // Trao đổi, bài đã là SWAP thì không trả thêm. Không tra được loại bài thì trả null để frontend không hiện sai số.
-    private Integer conversionFeeOf(String itemOfferType) {
-        if (OfferType.GIVE.name().equals(itemOfferType)) {
-            return configService.getInt(ConfigKey.POST_FEE);
-        }
-        if (OfferType.SWAP.name().equals(itemOfferType)) {
+    private Integer conversionFeeOf(RequestResponse response) {
+        if (OfferType.SWAP.name().equals(response.itemOfferType())) {
             return 0;
+        }
+        if (OfferType.GIVE.name().equals(response.itemOfferType()) && response.donorId() != null) {
+            return swapConversionFee(response.donorId(), response.itemId());
         }
         return null;
     }
-
     // Hết hạn khiếu nại khi đã có hạn (giao dịch đã hoàn tất) và hiện tại không còn trước hạn đó (U08).
     // complaintDeadline đã tính từ ConfigKey.COMPLAINT_WINDOW_HOURS nên ở đây không đọc lại cấu hình.
     private static boolean isComplaintWindowClosed(Instant complaintDeadline) {
