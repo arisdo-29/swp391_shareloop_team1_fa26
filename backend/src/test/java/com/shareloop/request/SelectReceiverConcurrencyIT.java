@@ -88,10 +88,10 @@ class SelectReceiverConcurrencyIT extends IntegrationTest {
         long receiverB = user("c3-b2@shareloop.local", "0906000012");
         long itemP = swapItem(donorA);
         long requestR1 = pendingRequest(itemP, receiverB, null);
-        requestService.selectReceiver(requestR1, donorA);
+        requestService.selectReceiver(requestR1, donorA, null);
 
         // when
-        Throwable second = catchThrowable(() -> requestService.selectReceiver(requestR1, donorA));
+        Throwable second = catchThrowable(() -> requestService.selectReceiver(requestR1, donorA, null));
 
         // then
         assertThat(second)
@@ -105,7 +105,7 @@ class SelectReceiverConcurrencyIT extends IntegrationTest {
             throws InterruptedException {
         ready.countDown();
         go.await();
-        return catchThrowable(() -> requestService.selectReceiver(requestId, donorId));
+        return catchThrowable(() -> requestService.selectReceiver(requestId, donorId, null));
     }
 
     private long reservedRequestsUsingItem(long itemId) {

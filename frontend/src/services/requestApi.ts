@@ -284,9 +284,9 @@ export const requestApi = {
     });
     return data;
   },
-  async select(id: number, currentUserId: number) {
+  async select(id: number, currentUserId: number, expectedConversionFee?: number | null) {
     const { data } = await http.post<RequestResponse>(`/api/v1/requests/${id}/select`, undefined, {
-      params: { currentUserId },
+      params: { currentUserId, expectedConversionFee },
     });
     return data;
   },

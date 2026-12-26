@@ -118,7 +118,7 @@ class RequestServiceTest {
         lenient().when(configService.getInt(ConfigKey.MAX_ACTIVE_TRANSACTIONS)).thenReturn(5);
         lenient().when(configService.getInt(ConfigKey.MEETING_MAX_DAYS_AHEAD)).thenReturn(7);
         lenient().when(configService.getInt(ConfigKey.CHAT_OPEN_DAYS)).thenReturn(10);
-        lenient().when(configService.getInt(ConfigKey.POST_FEE)).thenReturn(5);
+        lenient().when(itemService.nextPostFee(20L, OfferType.SWAP, 1L)).thenReturn(5);
         lenient().when(reputationService.canRequest(anyLong())).thenReturn(true);
         lenient().when(userService.isLocked(anyLong())).thenReturn(false);
         lenient().when(userService.isAdmin(anyLong())).thenReturn(false);
@@ -203,7 +203,7 @@ class RequestServiceTest {
         when(requestRepository.countByReceiverIdAndStatusIn(eq(10L), anySet())).thenReturn(5L);
 
         // when, then
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_RECEIVER_TOO_BUSY));
@@ -628,7 +628,7 @@ class RequestServiceTest {
                 .thenReturn(List.of(selectedRequest, otherRequest));
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
-        RequestResponse response = requestService.selectReceiver(101L, 20L);
+        RequestResponse response = requestService.selectReceiver(101L, 20L, null);
 
         assertThat(response.status()).isEqualTo("RESERVED");
         assertThat(selectedRequest.getStatus()).isEqualTo(RequestStatus.RESERVED);
@@ -744,7 +744,7 @@ class RequestServiceTest {
                 .thenReturn(List.of(selectedRequest, otherSwapRequest));
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
-        RequestResponse response = requestService.selectReceiver(101L, 20L);
+        RequestResponse response = requestService.selectReceiver(101L, 20L, null);
 
         assertThat(response.status()).isEqualTo("RESERVED");
         assertThat(otherSwapRequest.getStatus()).isEqualTo(RequestStatus.CANCELLED);
@@ -775,7 +775,7 @@ class RequestServiceTest {
         when(itemQueryService.findTitles(List.of(2L))).thenReturn(Map.of(2L, "Xe đạp"));
 
         // when
-        requestService.selectReceiver(101L, 20L);
+        requestService.selectReceiver(101L, 20L, null);
 
         // then
         verify(notificationService)
@@ -802,7 +802,7 @@ class RequestServiceTest {
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
         // when
-        requestService.selectReceiver(101L, 20L);
+        requestService.selectReceiver(101L, 20L, null);
 
         // then
         org.mockito.Mockito.verify(itemService).reserve(1L);
@@ -830,7 +830,7 @@ class RequestServiceTest {
         when(requestRepository.findById(101L)).thenReturn(Optional.of(selectedRequest));
 
         // when, then
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode())
@@ -857,9 +857,9 @@ class RequestServiceTest {
         when(requestRepository.findById(102L)).thenReturn(Optional.of(deletedOffer));
 
         // when, then
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .hasFieldOrPropertyWithValue("errorCode", RequestErrorCode.REQUEST_OFFERED_ITEM_UNAVAILABLE);
-        assertThatThrownBy(() -> requestService.selectReceiver(102L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(102L, 20L, null))
                 .hasFieldOrPropertyWithValue("errorCode", RequestErrorCode.REQUEST_OFFERED_ITEM_UNAVAILABLE);
         verify(itemService, never()).reserve(anyLong());
     }
@@ -875,7 +875,7 @@ class RequestServiceTest {
         when(requestRepository.findById(101L)).thenReturn(Optional.of(selectedRequest));
 
         // when, then
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .hasFieldOrPropertyWithValue("errorCode", RequestErrorCode.REQUEST_ITEM_UNDER_REVIEW);
         verify(itemService, never()).reserve(anyLong());
         assertThat(selectedRequest.getStatus()).isEqualTo(RequestStatus.PENDING);
@@ -937,7 +937,7 @@ class RequestServiceTest {
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
         // when
-        requestService.selectReceiver(101L, 20L);
+        requestService.selectReceiver(101L, 20L, null);
 
         org.mockito.Mockito.verify(itemService).lockForSelection(1L, null);
         org.mockito.Mockito.verify(itemService).reserve(1L);
@@ -960,7 +960,7 @@ class RequestServiceTest {
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
         // when
-        RequestResponse response = requestService.selectReceiver(101L, 20L);
+        RequestResponse response = requestService.selectReceiver(101L, 20L, 5);
 
         // then
         org.mockito.Mockito.verify(creditService).spend(20L, 5, CreditTxType.POST_FEE, 1L);
@@ -989,7 +989,7 @@ class RequestServiceTest {
                 .spend(20L, 5, CreditTxType.POST_FEE, 1L);
 
         // when & then
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, 5))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(WalletErrorCode.WALLET_INSUFFICIENT_BALANCE);
                 });
@@ -1020,7 +1020,7 @@ class RequestServiceTest {
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
         // when
-        RequestResponse response = requestService.acceptOfferedItemInChat(101L, 20L, 50L);
+        RequestResponse response = requestService.acceptOfferedItemInChat(101L, 20L, 50L, 5);
 
         // then
         verify(creditService).spend(20L, 5, CreditTxType.POST_FEE, 1L);
@@ -1040,7 +1040,7 @@ class RequestServiceTest {
         givenReservedGiveRequest();
 
         // when & then
-        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 10L, 50L))
+        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 10L, 50L, 5))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_FORBIDDEN));
@@ -1055,7 +1055,7 @@ class RequestServiceTest {
         request.convertType("SWAP");
 
         // when & then
-        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L))
+        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L, 5))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode())
@@ -1073,7 +1073,7 @@ class RequestServiceTest {
                 .findItemSnapshot(50L);
 
         // when & then
-        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L))
+        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L, 5))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_ITEM_NOT_AVAILABLE));
@@ -1093,7 +1093,7 @@ class RequestServiceTest {
                 .spend(20L, 5, CreditTxType.POST_FEE, 1L);
 
         // when & then
-        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L))
+        assertThatThrownBy(() -> requestService.acceptOfferedItemInChat(101L, 20L, 50L, 5))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(WalletErrorCode.WALLET_INSUFFICIENT_BALANCE));
@@ -1117,7 +1117,7 @@ class RequestServiceTest {
         when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
 
         // when
-        RequestResponse response = requestService.selectReceiver(101L, 20L);
+        RequestResponse response = requestService.selectReceiver(101L, 20L, null);
 
         // then
         org.mockito.Mockito.verifyNoInteractions(creditService);
@@ -1138,7 +1138,7 @@ class RequestServiceTest {
                 .when(requestService)
                 .findItemSnapshot(1L);
 
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 999L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 999L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_FORBIDDEN);
                 });
@@ -1149,7 +1149,7 @@ class RequestServiceTest {
     void selectReceiver_whenNotFound_throwsNotFound() {
         when(requestRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> requestService.selectReceiver(999L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(999L, 20L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_NOT_FOUND);
                 });
@@ -1166,7 +1166,7 @@ class RequestServiceTest {
                 .when(requestService)
                 .findItemSnapshot(1L);
 
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
                 });
@@ -1182,7 +1182,7 @@ class RequestServiceTest {
                 .findItemSnapshot(1L);
         when(userService.isLocked(10L)).thenReturn(true);
 
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
                 });
@@ -1197,7 +1197,7 @@ class RequestServiceTest {
                 .when(requestService)
                 .findItemSnapshot(1L);
 
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_ITEM_NOT_AVAILABLE);
                 });
@@ -1213,7 +1213,7 @@ class RequestServiceTest {
                 .findItemSnapshot(1L);
         when(userService.isLocked(20L)).thenReturn(true);
 
-        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L))
+        assertThatThrownBy(() -> requestService.selectReceiver(101L, 20L, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_FORBIDDEN);
                 });

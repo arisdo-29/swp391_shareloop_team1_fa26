@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Item } from '../../types/domain';
 import { DialogFrame } from '../Dialog';
 import { OfferedItemOptions } from '../OfferedItemOptions';
-import { ConversionTopUpNotice } from '../OfferConversionNotice';
+import { ConversionTopUpNotice, conversionFeeText } from '../OfferConversionNotice';
 import { Button, TextArea } from '../ui';
 
 // Giới hạn lời nhắn theo docs/api/chat.md (ProposeOfferChangeRequest.content).
@@ -98,15 +98,14 @@ export function AcceptOfferChangeDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  // Không có phí từ backend thì không tự đoán số Credit.
-  const feeText = conversionFee === null ? 'phí đăng Trao đổi' : `${conversionFee} Credit phí đăng Trao đổi`;
+  const feeText = conversionFeeText(conversionFee);
   return (
     <DialogFrame labelledBy="accept-offer-change-title" busy={submitting} onClose={onCancel}>
       <h2 id="accept-offer-change-title" className="text-xl font-bold">
         Đồng ý trao đổi
       </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        {`Đồng ý trao đổi ${itemTitle} lấy ${offeredItemTitle}? Bài chuyển sang Trao đổi và bạn trả ${feeText}.`}
+        {`Đồng ý trao đổi ${itemTitle} lấy ${offeredItemTitle}? Bài chuyển sang Trao đổi và bạn ${feeText}.`}
       </p>
       {needsTopUp ? <ConversionTopUpNotice fee={conversionFee} /> : null}
       {error ? (

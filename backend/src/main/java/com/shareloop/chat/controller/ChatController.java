@@ -88,8 +88,11 @@ public class ChatController {
     @Operation(summary = "Chủ bài đồng ý đề nghị đổi món, giao dịch chuyển sang Trao đổi")
     @PostMapping("/offer-changes/{messageId}/accept")
     public RequestResponse acceptOfferChange(
-            @PathVariable Long requestId, @PathVariable Long messageId, @CurrentUserId Long currentUserId) {
-        return chatService.acceptOfferChange(requestId, messageId, currentUserId);
+            @PathVariable Long requestId,
+            @PathVariable Long messageId,
+            @CurrentUserId Long currentUserId,
+            @RequestParam(required = false) Integer expectedConversionFee) {
+        return chatService.acceptOfferChange(requestId, messageId, currentUserId, expectedConversionFee);
     }
 
     /**

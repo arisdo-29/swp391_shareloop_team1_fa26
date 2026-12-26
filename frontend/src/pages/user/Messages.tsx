@@ -22,6 +22,7 @@ import {
 import { chatApi, type MessageResponse, type PinnedItemResponse } from '../../services/chatApi';
 import { itemApi, type ItemResponse } from '../../services/itemApi';
 import { requestApi, toBackendUserId, type RequestResponse } from '../../services/requestApi';
+import { conversionFeeChangedMessage, updatedConversionFee } from '../../utils/requestOffer';
 import type { ApiError } from '../../services/http';
 import { ReportDialog } from '../../components/ReportDialog';
 import {
@@ -504,7 +505,11 @@ function ApiMessages({ currentUserId }: { currentUserId: number }) {
     setOfferActionError('');
     setOfferAcceptNeedsTopUp(false);
     try {
-      const updated = await chatApi.acceptOfferChange(selected.request.id, offerAcceptTarget.id);
+      const updated = await chatApi.acceptOfferChange(
+        selected.request.id,
+        offerAcceptTarget.id,
+        selected.request.conversionFee,
+      );
       updateSelectedRequest({ ...selected.request, ...updated });
       setOfferAcceptTarget(null);
       attachOfferedItem(updated);
@@ -514,6 +519,12 @@ function ApiMessages({ currentUserId }: { currentUserId: number }) {
       refreshWallet();
     } catch (error) {
       const apiError = error as ApiError;
+      const fee = updatedConversionFee(apiError);
+      if (fee !== null) {
+        updateSelectedRequest({ ...selected.request, conversionFee: fee });
+        setOfferActionError(conversionFeeChangedMessage);
+        return;
+      }
       if (apiError.code === 'WALLET_INSUFFICIENT_BALANCE') {
         // Backend không đổi gì; đề nghị vẫn chờ, hộp xác nhận vẫn mở để nạp Credit.
         setOfferAcceptNeedsTopUp(true);
@@ -583,7 +594,12 @@ function ApiMessages({ currentUserId }: { currentUserId: number }) {
         return;
       }
 
-      const updated = await requestApi.select(selectCandidate.request.id, currentUserId);
+      // Gửi đúng giá đã hiện khi bấm xác nhận, kể cả khi lần tải lại vừa nhận giá mới.
+      const updated = await requestApi.select(
+        selectCandidate.request.id,
+        currentUserId,
+        selectCandidate.request.conversionFee,
+      );
       // Chọn người có thể làm backend trừ phí chuyển sang Trao đổi, nên tải lại số dư ví.
       refreshWallet();
       updateSelectedRequest({ ...selectCandidate.request, ...updated });
@@ -594,6 +610,12 @@ function ApiMessages({ currentUserId }: { currentUserId: number }) {
       setConversationReloadKey((key) => key + 1);
     } catch (error) {
       const apiError = error as ApiError;
+      const fee = updatedConversionFee(apiError);
+      if (fee !== null) {
+        updateSelectedRequest({ ...selectCandidate.request, conversionFee: fee });
+        setSelectError(conversionFeeChangedMessage);
+        return;
+      }
       if (apiError.code === 'WALLET_INSUFFICIENT_BALANCE') {
         setSelectNeedsTopUp(true);
         return;

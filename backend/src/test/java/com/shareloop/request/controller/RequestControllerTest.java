@@ -262,7 +262,7 @@ class RequestControllerTest {
         RequestResponse response =
                 new RequestResponse(100L, 1L, 10L, null, "GIVE", "RESERVED", null, null, null, Instant.now());
 
-        when(requestService.selectReceiver(100L, 20L)).thenReturn(response);
+        when(requestService.selectReceiver(100L, 20L, null)).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/requests/100/select").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())

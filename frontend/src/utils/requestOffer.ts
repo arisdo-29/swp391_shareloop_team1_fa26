@@ -1,4 +1,13 @@
+import type { ApiError } from '../services/http';
 import type { ItemRequest } from '../types/domain';
+
+export function updatedConversionFee(error: ApiError) {
+  const fee = error.details?.conversionFee;
+  if (error.code !== 'REQUEST_CONVERSION_FEE_CHANGED' || typeof fee !== 'number') return null;
+  return fee;
+}
+
+export const conversionFeeChangedMessage = 'Phí chuyển sang Trao đổi đã thay đổi. Vui lòng kiểm tra và xác nhận lại.';
 
 export type RequestOfferLabel = 'Trao đổi' | 'Xin nhận';
 

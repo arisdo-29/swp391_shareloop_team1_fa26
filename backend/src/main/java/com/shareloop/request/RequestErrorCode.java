@@ -24,6 +24,8 @@ public enum RequestErrorCode implements ErrorCode {
     REQUEST_SWAP_OFFERED_ITEM_REQUIRED(
             HttpStatus.UNPROCESSABLE_ENTITY, "Yêu cầu trao đổi bắt buộc phải chọn món đề nghị."),
     REQUEST_OFFERED_ITEM_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Bài đăng cho tặng không nhận món đề nghị trao đổi."),
+    REQUEST_CONVERSION_FEE_CHANGED(
+            HttpStatus.CONFLICT, "Phí chuyển sang Trao đổi đã thay đổi. Vui lòng kiểm tra và xác nhận lại."),
     REQUEST_OFFERED_ITEM_CHANGE_LOCKED(HttpStatus.CONFLICT, "Chỉ có thể đổi món đề nghị trước khi chốt lịch hẹn."),
     REQUEST_OFFERED_ITEM_UNAVAILABLE(HttpStatus.CONFLICT, "Món người này đề nghị đổi không còn khả dụng."),
     REQUEST_ITEM_UNDER_REVIEW(
