@@ -378,11 +378,18 @@ class OfferChangeIT extends IntegrationTest {
 
     private void scheduleAndConfirmLogistics() throws Exception {
         Instant meetingTime = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        var current = mockMvc.perform(get("/api/v1/requests/{id}", requestId).header("Authorization", token(donorId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long currentRevision = objectMapper
+                .readTree(current.getResponse().getContentAsString())
+                .get("scheduleRevision")
+                .asLong();
         var proposed = mockMvc.perform(post("/api/v1/requests/{id}/schedule", requestId)
                         .header("Authorization", token(donorId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new ScheduleRequest("IN_PERSON", "Cổng trường", meetingTime, true))))
+                        .content(objectMapper.writeValueAsString(new ScheduleRequest(
+                                "IN_PERSON", "Cổng trường", meetingTime, true, null, currentRevision))))
                 .andExpect(status().isOk())
                 .andReturn();
         long revision = objectMapper

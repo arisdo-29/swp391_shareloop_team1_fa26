@@ -99,17 +99,61 @@ class RequestRescheduleIT extends IntegrationTest {
     }
 
     @Test
+    void staleProposal_cannotOverwriteNewScheduleOrRemoveConfirmation() throws Exception {
+        long donorId = insertUser("Donor");
+        long receiverId = insertUser("Receiver");
+        long id = createReservedRequest(insertItem(donorId), donorId, receiverId);
+        Instant time = Instant.now().plus(1, ChronoUnit.DAYS);
+        ScheduleRequest initial = new ScheduleRequest("IN_PERSON", "Cổng trường", time, true, null, 0L);
+        mockMvc.perform(post("/api/v1/requests/{id}/schedule", id)
+                        .header("Authorization", token(donorId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(initial)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleRevision").value(1));
+
+        applicationEvents.clear();
+        for (ScheduleRequest stale : List.of(
+                new ScheduleRequest("SHIPPING", null, time, true, "12 Lê Lợi", 0L),
+                new ScheduleRequest("IN_PERSON", "Thư viện", time, true))) {
+            mockMvc.perform(post("/api/v1/requests/{id}/schedule", id)
+                            .header("Authorization", token(receiverId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(stale)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("REQUEST_SCHEDULE_CHANGED"));
+        }
+        assertThat(applicationEvents.stream(RealtimeUpdateEvent.class)).isEmpty();
+        mockMvc.perform(get("/api/v1/requests/{id}", id).header("Authorization", token(receiverId)))
+                .andExpect(jsonPath("$.scheduleRevision").value(1))
+                .andExpect(jsonPath("$.meetingPlace").value("Cổng trường"))
+                .andExpect(jsonPath("$.donorScheduleOkAt").isNotEmpty())
+                .andExpect(jsonPath("$.receiverAddress").doesNotExist());
+        assertThat(jdbc.queryForObject("SELECT receiver_address FROM requests WHERE id = ?", String.class, id))
+                .isNull();
+        mockMvc.perform(post("/api/v1/requests/{id}/schedule", id)
+                        .header("Authorization", token(receiverId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ScheduleRequest("SHIPPING", null, time, true, "12 Lê Lợi", 1L))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleRevision").value(2))
+                .andExpect(jsonPath("$.receiverAddress").value("12 Lê Lợi"));
+    }
+
+    @Test
     void confirmLogistics_requiresTheLatestProposalRevision() throws Exception {
         long donorId = insertUser("Donor");
         long receiverId = insertUser("Receiver");
         long requestId = createReservedRequest(insertItem(donorId), donorId, receiverId);
         Instant meetingTime = Instant.now().plus(1, ChronoUnit.DAYS);
+        long revision = 0;
         for (String place : List.of("Cổng trường", "Thư viện")) {
             mockMvc.perform(post("/api/v1/requests/{id}/schedule", requestId)
                             .header("Authorization", token(donorId))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(
-                                    new ScheduleRequest("IN_PERSON", place, meetingTime, true))))
+                                    new ScheduleRequest("IN_PERSON", place, meetingTime, true, null, revision++))))
                     .andExpect(status().isOk());
         }
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
@@ -155,7 +199,7 @@ class RequestRescheduleIT extends IntegrationTest {
                         .header("Authorization", token(donorId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new ScheduleRequest("SHIPPING", null, shippingTime, true))))
+                                new ScheduleRequest("SHIPPING", null, shippingTime, true, null, 1L))))
                 .andExpect(status().isOk());
         applicationEvents.clear();
 

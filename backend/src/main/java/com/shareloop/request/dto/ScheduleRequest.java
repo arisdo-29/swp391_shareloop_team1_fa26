@@ -31,7 +31,19 @@ public record ScheduleRequest(
 
         @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự.")
         @Schema(description = "Địa chỉ nhận hàng của chính người gọi, chỉ dùng khi Giao hàng")
-        String shippingAddress) {
+        String shippingAddress,
+
+        @Schema(description = "Phiên bản lịch đang xem. Chỉ được bỏ trống khi đề xuất lần đầu ở phiên bản 0.")
+        Long scheduleRevision) {
+
+    public ScheduleRequest(
+            String deliveryMethod,
+            String meetingPlace,
+            Instant meetingTime,
+            Boolean agreeToWaiver,
+            String shippingAddress) {
+        this(deliveryMethod, meetingPlace, meetingTime, agreeToWaiver, shippingAddress, null);
+    }
 
     // Dạng 4 tham số (chưa có địa chỉ nhận hàng) để code và test đang gọi vẫn compile.
     public ScheduleRequest(String deliveryMethod, String meetingPlace, Instant meetingTime, Boolean agreeToWaiver) {

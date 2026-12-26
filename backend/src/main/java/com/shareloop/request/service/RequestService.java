@@ -2888,6 +2888,13 @@ public class RequestService {
             throw new BusinessException(RequestErrorCode.REQUEST_FORBIDDEN);
         }
 
+        if (request.getStatus() == RequestStatus.RESERVED || request.getStatus() == RequestStatus.AWAITING_LOGISTICS) {
+            boolean firstProposal = request.getStatus() == RequestStatus.RESERVED && request.getScheduleRevision() == 0;
+            if (!firstProposal || requestDto.scheduleRevision() != null) {
+                requireScheduleRevision(request, requestDto.scheduleRevision());
+            }
+        }
+
         Instant now = Instant.now();
         if ("SHIPPING".equals(requestDto.deliveryMethod()) && request.requiredLegs() == 2) {
             deadlineCalculator.exchangeShippingWindowStart(requestDto.meetingTime(), now);
@@ -2924,6 +2931,12 @@ public class RequestService {
         return toResponse(saved, currentUserId);
     }
 
+    private void requireScheduleRevision(Request request, Long revision) {
+        if (revision == null || revision != request.getScheduleRevision()) {
+            throw new BusinessException(RequestErrorCode.REQUEST_SCHEDULE_CHANGED);
+        }
+    }
+
     /**
      * Xác nhận lịch hẹn giao nhận và cam kết trách nhiệm (GN-02, GN-03).
      *
@@ -2947,11 +2960,8 @@ public class RequestService {
 
         if (request.getStatus() == RequestStatus.AWAITING_LOGISTICS
                 && request.getMeetingTime() != null
-                && request.getDeliveryMethod() != null
-                && (requestDto == null
-                        || requestDto.scheduleRevision() == null
-                        || requestDto.scheduleRevision() != request.getScheduleRevision())) {
-            throw new BusinessException(RequestErrorCode.REQUEST_SCHEDULE_CHANGED);
+                && request.getDeliveryMethod() != null) {
+            requireScheduleRevision(request, requestDto == null ? null : requestDto.scheduleRevision());
         }
         String shippingAddress = requestDto == null ? null : requestDto.shippingAddress();
         Instant now = Instant.now();
