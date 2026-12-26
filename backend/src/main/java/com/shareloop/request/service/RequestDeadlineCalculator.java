@@ -129,7 +129,7 @@ final class RequestDeadlineCalculator {
         return confirmedAt.plus(days, ChronoUnit.DAYS);
     }
 
-    // Giao hàng: chiều đã gửi mà chưa nhận thì tự ghi nhận Đã nhận sau auto_confirm_days_shipping ngày kể từ lúc gửi.
+    // Cho tặng tính từ lúc có biên nhận, hoặc từ lúc tiếp tục giao dịch nếu mốc này muộn hơn.
     Instant legAutoReceiveAt(Request request, int leg) {
         if (!request.isShipping()
                 || request.getStatus() != RequestStatus.AWAITING_HANDOVER
@@ -151,7 +151,10 @@ final class RequestDeadlineCalculator {
             Instant readyAt = shippedAt.isAfter(otherShipment) ? shippedAt : otherShipment;
             return (readyAt.isAfter(otherReceived) ? readyAt : otherReceived).plus(days, ChronoUnit.DAYS);
         }
-        return afterResumption(shippedAt, request).plus(days, ChronoUnit.DAYS);
+        if (request.getGiftReceiptAt() == null) {
+            return null;
+        }
+        return afterResumption(request.getGiftReceiptAt(), request).plus(days, ChronoUnit.DAYS);
     }
 
     private Instant afterResumption(Instant base, Request request) {

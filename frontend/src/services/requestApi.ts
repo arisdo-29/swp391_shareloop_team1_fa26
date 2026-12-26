@@ -105,6 +105,7 @@ export interface RequestResponse {
   receiverItemReopenAt?: string | null;
   awaitingShipmentReturn?: boolean;
   donorShippedAt?: string | null;
+  giftReceiptRequired?: boolean;
   receiverShippedAt?: string | null;
   // Mốc hạn do backend tính, FE chỉ hiện.
   sendDeadlineAt?: string | null;
@@ -138,7 +139,7 @@ export interface ConfirmLogisticsRequestBody {
 }
 
 export interface ShipmentRequestBody {
-  mediaIds?: number[];
+  mediaIds: number[];
 }
 
 export interface HandoverConfirmRequestBody {
@@ -398,6 +399,12 @@ export const requestApi = {
   // Báo đã gửi hàng cho chiều của mình (Giao hàng). Lần gửi đầu chuyển sang bước giao nhận.
   async markShipped(id: number, currentUserId: number, body: ShipmentRequestBody) {
     const { data } = await http.post<RequestResponse>(`/api/v1/requests/${id}/shipment`, body, {
+      params: { currentUserId },
+    });
+    return data;
+  },
+  async addGiftReceipt(id: number, currentUserId: number, body: ShipmentRequestBody) {
+    const { data } = await http.post<RequestResponse>(`/api/v1/requests/${id}/shipment/receipt`, body, {
       params: { currentUserId },
     });
     return data;

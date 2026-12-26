@@ -444,7 +444,7 @@ function ScheduleForm({
           <div className="space-y-1 border-t border-border pt-3 text-xs leading-5 text-text-secondary">
             <p><strong>Hạn gửi</strong> đến {sendDays} ngày sau ngày gửi dự kiến.</p>
             <p>
-              <strong>Hạn xác nhận đã nhận</strong> là {receiveDays} ngày kể từ lúc bên gửi đánh dấu đã gửi.
+              <strong>Hạn xác nhận đã nhận</strong> là {receiveDays} ngày kể từ lúc bên gửi nộp ảnh biên nhận.
               Nếu bên nhận không phản hồi thì hệ thống tự ghi nhận đã nhận cho chiều đó.
             </p>
           </div>

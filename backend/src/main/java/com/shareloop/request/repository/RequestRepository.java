@@ -107,7 +107,8 @@ public interface RequestRepository extends JpaRepository<Request, Long> {
         SELECT r FROM Request r
         WHERE r.status = com.shareloop.request.entity.RequestStatus.AWAITING_HANDOVER
         AND r.deliveryMethod = 'SHIPPING'
-        AND ((r.donorShippedAt < :cutoff AND r.receiverHandoverAt IS NULL)
+        AND ((r.donorShippedAt < :cutoff AND r.receiverHandoverAt IS NULL
+              AND (r.offeredItemId IS NOT NULL OR r.giftReceiptAt < :cutoff))
              OR (r.receiverShippedAt < :cutoff AND r.donorHandoverAt IS NULL))
         AND (r.resumedAt IS NULL OR r.resumedAt < :cutoff)
         AND r.id > :afterId

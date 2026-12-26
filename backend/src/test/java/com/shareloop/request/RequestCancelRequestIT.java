@@ -60,6 +60,7 @@ class RequestCancelRequestIT extends IntegrationTest {
 
     private final List<Long> requestIds = new ArrayList<>();
     private final List<Long> itemIds = new ArrayList<>();
+    private final List<Long> receiptIds = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
 
     @AfterEach
@@ -70,6 +71,10 @@ class RequestCancelRequestIT extends IntegrationTest {
             jdbc.update("DELETE FROM messages WHERE request_id = ?", requestId);
             jdbc.update("DELETE FROM requests WHERE id = ?", requestId);
         }
+        for (Long receiptId : receiptIds) {
+            jdbc.update("DELETE FROM media_files WHERE id = ?", receiptId);
+        }
+        receiptIds.clear();
         for (Long itemId : itemIds) {
             jdbc.update("DELETE FROM items WHERE id = ?", itemId);
         }
@@ -677,7 +682,17 @@ class RequestCancelRequestIT extends IntegrationTest {
                 "UPDATE requests SET delivery_method = 'SHIPPING', meeting_place = NULL, receiver_address = ? WHERE id = ?",
                 "12 Lê Lợi",
                 requestId);
-        mockMvc.perform(post("/api/v1/requests/{id}/shipment", requestId).header("Authorization", token(donorId)))
+        long receiptId = jdbc.queryForObject(
+                "INSERT INTO media_files (storage_key, mime_type, size_bytes, created_by)"
+                        + " VALUES (?, 'image/jpeg', 4, ?) RETURNING id",
+                Long.class,
+                "cancel-receipt-" + requestId,
+                donorId);
+        receiptIds.add(receiptId);
+        mockMvc.perform(post("/api/v1/requests/{id}/shipment", requestId)
+                        .header("Authorization", token(donorId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaIds\":[" + receiptId + "]}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/requests/{id}/handover-failed", requestId)
                         .header("Authorization", token(receiverId))

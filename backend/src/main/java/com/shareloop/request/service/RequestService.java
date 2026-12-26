@@ -1144,18 +1144,12 @@ public class RequestService {
         if (windowStart != null && (now.isBefore(windowStart) || !now.isBefore(request.getMeetingTime()))) {
             throw new BusinessException(RequestErrorCode.REQUEST_EXCHANGE_SHIPPING_WINDOW_CLOSED);
         }
-        if (request.isExchangeShipping()
-                && (requestDto == null
-                        || requestDto.mediaIds() == null
-                        || requestDto.mediaIds().isEmpty()
-                        || requestDto.mediaIds().stream().anyMatch(java.util.Objects::isNull))) {
-            throw new BusinessException(RequestErrorCode.REQUEST_SHIPMENT_RECEIPT_REQUIRED);
+        if (request.outgoingLegOf(isDonor) == 0) {
+            throw new BusinessException(RequestErrorCode.REQUEST_LEG_NOT_APPLICABLE);
         }
-
+        List<Long> receiptIds = requireReceiptIds(requestDto);
         request.markShipped(isDonor, now);
-        if (requestDto != null) {
-            attachHandoverEvidence(request, currentUserId, requestDto.mediaIds());
-        }
+        attachShipmentReceipt(request, currentUserId, receiptIds, now);
         Request saved = requestRepository.save(request);
 
         String link = "/requests/" + saved.getId();
@@ -2264,6 +2258,44 @@ public class RequestService {
         return isDonor;
     }
 
+    @Transactional
+    public RequestResponse addGiftReceipt(long requestId, long currentUserId, ShipmentRequest requestDto) {
+        Request request = loadRequestForUpdate(requestId);
+        if (!requireParty(request, loadItemSnapshot(request), currentUserId)) {
+            throw new BusinessException(RequestErrorCode.REQUEST_FORBIDDEN);
+        }
+        if (!request.needsGiftReceipt()) {
+            throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
+        }
+        attachShipmentReceipt(request, currentUserId, requireReceiptIds(requestDto), Instant.now());
+        requestRepository.save(request);
+        notificationService.notify(
+                request.getReceiverId(),
+                "SHIPMENT_SENT",
+                "Đã bổ sung ảnh biên nhận",
+                "Người gửi đã bổ sung ảnh biên nhận. Bạn có thể xem ảnh và hạn xác nhận trong chi tiết giao dịch.",
+                "/requests/" + requestId);
+        return getDetail(requestId, currentUserId);
+    }
+
+    private List<Long> requireReceiptIds(ShipmentRequest input) {
+        if (input == null
+                || input.mediaIds() == null
+                || input.mediaIds().isEmpty()
+                || input.mediaIds().stream().anyMatch(java.util.Objects::isNull)) {
+            throw new BusinessException(RequestErrorCode.REQUEST_SHIPMENT_RECEIPT_REQUIRED);
+        }
+        return input.mediaIds();
+    }
+
+    private void attachShipmentReceipt(Request request, long senderId, List<Long> mediaIds, Instant now) {
+        mediaService.attachPrivateImages(mediaIds, senderId);
+        saveMediaMappings(request.getId(), senderId, mediaIds, "HANDOVER");
+        if (!request.isExchangeShipping()) {
+            request.recordGiftReceipt(now);
+        }
+    }
+
     private void attachHandoverEvidence(Request request, long currentUserId, List<Long> mediaIds) {
         if (mediaIds != null && !mediaIds.isEmpty()) {
             attachMediaInternal(request.getId(), currentUserId, mediaIds, "HANDOVER");
@@ -3263,6 +3295,10 @@ public class RequestService {
             mediaService.attachPrivate(mediaIds, currentUserId);
         }
 
+        saveMediaMappings(requestId, currentUserId, mediaIds, stage);
+    }
+
+    private void saveMediaMappings(long requestId, long currentUserId, List<Long> mediaIds, String stage) {
         String effectiveStage = (stage != null && !stage.isBlank()) ? stage.toUpperCase() : "HANDOVER";
         for (Long mediaId : mediaIds) {
             if (requestMediaRepository != null) {
@@ -3396,7 +3432,8 @@ public class RequestService {
                         && request.outgoingLegOf(viewerIsDonor) != 0
                         && request.isLegShipped(request.outgoingLegOf(viewerIsDonor))
                         && itemService.isHeldForShipment(
-                                itemOfLeg(request, request.outgoingLegOf(viewerIsDonor)), request.getId()));
+                                itemOfLeg(request, request.outgoingLegOf(viewerIsDonor)), request.getId()),
+                request.needsGiftReceipt());
     }
 
     // Phí chủ bài trả nếu giao dịch chuyển sang Trao đổi (CD-02): bài đang GIVE thì trả POST_FEE như khi đăng bài

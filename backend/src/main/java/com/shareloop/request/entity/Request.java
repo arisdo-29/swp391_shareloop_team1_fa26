@@ -143,6 +143,9 @@ public class Request extends BaseEntity {
     @Column(name = "donor_shipped_at")
     private Instant donorShippedAt;
 
+    @Column(name = "gift_receipt_at")
+    private Instant giftReceiptAt;
+
     // Chiều 2: người nhận gửi món đổi cho chủ bài (chỉ có ở Trao đổi)
     @Column(name = "receiver_shipped_at")
     private Instant receiverShippedAt;
@@ -593,6 +596,26 @@ public class Request extends BaseEntity {
         return !isShipping() && resumedAt != null && meetingTime != null && !resumedAt.isBefore(meetingTime);
     }
 
+    public boolean needsGiftReceipt() {
+        return isShipping()
+                && requiredLegs() == 1
+                && status == RequestStatus.AWAITING_HANDOVER
+                && donorShippedAt != null
+                && receiverHandoverAt == null
+                && giftReceiptAt == null;
+    }
+
+    public void recordGiftReceipt(Instant now) {
+        if (!needsGiftReceipt()) {
+            throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
+        }
+        giftReceiptAt = now;
+    }
+
+    public Instant getGiftReceiptAt() {
+        return giftReceiptAt;
+    }
+
     /** GN-12: người gửi một chiều báo đã gửi. Lần gửi đầu chuyển sang AWAITING_HANDOVER. */
     public void markShipped(boolean isDonor, Instant now) {
         if (!isShipping() || !isHandoverOpen()) {
@@ -655,7 +678,7 @@ public class Request extends BaseEntity {
 
     /** GN-12: hệ thống tự ghi nhận Đã nhận cho một chiều đã gửi mà bên nhận im lặng quá hạn (GN-09). */
     public void autoReceive(int leg, Instant now) {
-        if (!isShipping() || !isHandoverOpen() || !isLegShipped(leg) || isLegReceived(leg)) {
+        if (!isShipping() || !isHandoverOpen() || !isLegShipped(leg) || isLegReceived(leg) || needsGiftReceipt()) {
             throw new BusinessException(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION);
         }
         setLegReceived(leg, now);

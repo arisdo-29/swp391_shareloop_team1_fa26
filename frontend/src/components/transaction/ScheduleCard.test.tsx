@@ -293,6 +293,6 @@ describe('ScheduleCard giao hàng', () => {
     });
     render(card(shippingRequest, true));
     expect(await screen.findByText(/đến 4 ngày sau ngày gửi dự kiến/)).toBeTruthy();
-    expect(screen.getByText(/8 ngày kể từ lúc bên gửi đánh dấu đã gửi/)).toBeTruthy();
+    expect(screen.getByText(/8 ngày kể từ lúc bên gửi nộp ảnh biên nhận/)).toBeTruthy();
   });
 });
