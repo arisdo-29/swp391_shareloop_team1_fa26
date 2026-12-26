@@ -3,6 +3,10 @@ package com.shareloop.request.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shareloop.common.exception.BusinessException;
+import com.shareloop.request.RequestErrorCode;
+import com.shareloop.request.dto.CancelTransactionRequest;
+import com.shareloop.request.dto.HandoverFailedRequest;
 import com.shareloop.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Integration test cho RequestJobService trên PostgreSQL thật (Milestone R4, Issue #109).
@@ -29,6 +34,12 @@ class RequestJobServiceIT extends IntegrationTest {
 
     @Autowired
     RequestJobService requestJobService;
+
+    @Autowired
+    RequestService requestService;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -43,6 +54,8 @@ class RequestJobServiceIT extends IntegrationTest {
     @AfterEach
     void cleanUp() {
         for (Long requestId : createdRequestIds) {
+            jdbc.update("DELETE FROM reports WHERE request_id = ?", requestId);
+            jdbc.update("DELETE FROM messages WHERE request_id = ?", requestId);
             jdbc.update("DELETE FROM activity_logs WHERE target_type = 'REQUEST' AND target_id = ?", requestId);
             jdbc.update("DELETE FROM requests WHERE id = ?", requestId);
         }
@@ -171,6 +184,123 @@ class RequestJobServiceIT extends IntegrationTest {
                 Integer.class,
                 requestId);
         assertThat(logCount).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void autoConfirm_rechecksAfterConcurrentDispute() throws Exception {
+        OverdueHandover handover = overdueHandover();
+        raceWithAutoConfirm(
+                handover,
+                () -> requestService.handoverFailed(
+                        handover.id(),
+                        handover.receiver(),
+                        new HandoverFailedRequest(null, "Chưa nhận được món đồ", null)));
+        assertThat(requestStatusOf(handover.id())).isEqualTo("DISPUTED");
+        assertThat(itemStatusOf(handover.item())).isEqualTo("RESERVED");
+        assertThat(pointEntries(handover.id())).isZero();
+        assertThat(completionNotices(handover.id())).isZero();
+    }
+
+    @Test
+    void autoConfirm_rechecksAfterConcurrentFinalConfirmation() throws Exception {
+        OverdueHandover handover = overdueHandover();
+        raceWithAutoConfirm(handover, () -> requestService.confirmHandover(handover.id(), handover.receiver(), null));
+        assertThat(requestStatusOf(handover.id())).isEqualTo("COMPLETED");
+        assertThat(itemStatusOf(handover.item())).isEqualTo("TRADED");
+        assertThat(isAutoConfirmed(handover.id())).isFalse();
+        assertThat(pointEntries(handover.id())).isEqualTo(2);
+        assertThat(completionNotices(handover.id())).isEqualTo(2);
+    }
+
+    @Test
+    void autoConfirm_rechecksAfterConcurrentAdminCancellation() throws Exception {
+        OverdueHandover handover = overdueHandover();
+        long admin = insertUser();
+        raceWithAutoConfirm(
+                handover,
+                () -> requestService.cancelByAdmin(
+                        handover.id(), admin, new CancelTransactionRequest("Hai bên đã đồng ý huỷ")));
+        assertThat(requestStatusOf(handover.id())).isEqualTo("CANCELLED");
+        assertThat(itemStatusOf(handover.item())).isEqualTo("APPROVED");
+        assertThat(pointEntries(handover.id())).isZero();
+        assertThat(completionNotices(handover.id())).isZero();
+    }
+
+    @Test
+    void adminCancellation_waitingForAutoConfirmation_rejectsCompletedTransaction() throws Exception {
+        OverdueHandover handover = overdueHandover();
+        long admin = insertUser();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var cancellation = transactionTemplate.execute(status -> {
+                requestJobService.autoConfirmHandoverRequests(Instant.now());
+                var pending = executor.submit(() -> requestService.cancelByAdmin(
+                        handover.id(), admin, new CancelTransactionRequest("Không thể giao nhận")));
+                assertThatThrownBy(() -> pending.get(300, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                return pending;
+            });
+            assertThatThrownBy(() -> cancellation.get(10, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(BusinessException.class)
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode())
+                                    .isEqualTo(RequestErrorCode.REQUEST_INVALID_STATE_TRANSITION));
+        }
+        assertThat(requestStatusOf(handover.id())).isEqualTo("COMPLETED");
+        assertThat(itemStatusOf(handover.item())).isEqualTo("TRADED");
+        assertThat(pointEntries(handover.id())).isEqualTo(2);
+        assertThat(completionNotices(handover.id())).isEqualTo(2);
+    }
+
+    private record OverdueHandover(long id, long item, long receiver) {}
+
+    private OverdueHandover overdueHandover() {
+        Instant now = Instant.now();
+        long item = insertItem(insertUser(), "RESERVED");
+        long receiver = insertUser();
+        long id = insertRequest(
+                item,
+                receiver,
+                "AWAITING_HANDOVER",
+                now.minus(6, ChronoUnit.DAYS),
+                now.minus(5, ChronoUnit.DAYS),
+                now.minus(4, ChronoUnit.DAYS),
+                null);
+        jdbc.update(
+                "UPDATE requests SET delivery_method = 'IN_PERSON', meeting_time = donor_handover_at,"
+                        + " contact_revealed_at = reserved_at WHERE id = ?",
+                id);
+        return new OverdueHandover(id, item, receiver);
+    }
+
+    private void raceWithAutoConfirm(OverdueHandover handover, Runnable action) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var job = transactionTemplate.execute(status -> {
+                action.run();
+                var pending = executor.submit(() -> requestJobService.autoConfirmHandoverRequests(Instant.now()));
+                assertThatThrownBy(() -> pending.get(300, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                return pending;
+            });
+            assertThat(job.get(10, TimeUnit.SECONDS)).isZero();
+        }
+        assertThat(requestJobService.autoConfirmHandoverRequests(Instant.now())).isZero();
+        assertThat(isAutoConfirmed(handover.id())).isFalse();
+    }
+
+    private int pointEntries(long id) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM activity_logs WHERE target_type = 'REQUEST' AND target_id = ? AND type = 'POINTS'",
+                Integer.class,
+                id);
+    }
+
+    private int completionNotices(long id) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notifications WHERE type = 'TRANSACTION_COMPLETED' AND link = ?",
+                Integer.class,
+                "/requests/" + id);
     }
 
     // ---------- Tiện ích hỗ trợ test ----------

@@ -86,7 +86,7 @@ class RequestLockCleanupTest {
     void cancelOpenRequestsOfLockedUser_whenLockedUserIsReceiver_cancelsReleasesAndNotifiesDonor() {
         // given
         Request reserved = request(1L, 100L, LOCKED_USER_ID, 200L, RequestStatus.RESERVED);
-        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
+        when(requestRepository.findOpenForAccountCleanup(eq(LOCKED_USER_ID), eq(List.of()), any()))
                 .thenReturn(List.of(reserved));
         when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of());
         itemOwnedBy(100L, OTHER_USER_ID);
@@ -109,10 +109,8 @@ class RequestLockCleanupTest {
     void cancelOpenRequestsOfLockedUser_whenLockedUserIsDonor_cancelsAndNotifiesReceiver() {
         // given
         Request awaitingHandover = request(2L, 100L, OTHER_USER_ID, null, RequestStatus.AWAITING_HANDOVER);
-        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(List.of());
         when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of(100L));
-        when(requestRepository.findByItemIdInAndStatusIn(eq(List.of(100L)), org.mockito.ArgumentMatchers.any()))
+        when(requestRepository.findOpenForAccountCleanup(eq(LOCKED_USER_ID), eq(List.of(100L)), any()))
                 .thenReturn(List.of(awaitingHandover));
         itemOwnedBy(100L, LOCKED_USER_ID);
 
@@ -132,7 +130,7 @@ class RequestLockCleanupTest {
         Request shipping = request(3L, 100L, LOCKED_USER_ID, 200L, RequestStatus.AWAITING_HANDOVER);
         ReflectionTestUtils.setField(shipping, "deliveryMethod", "SHIPPING");
         ReflectionTestUtils.setField(shipping, "donorShippedAt", java.time.Instant.now());
-        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
+        when(requestRepository.findOpenForAccountCleanup(eq(LOCKED_USER_ID), eq(List.of()), any()))
                 .thenReturn(List.of(shipping));
         when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of());
         itemOwnedBy(100L, OTHER_USER_ID);
@@ -149,7 +147,7 @@ class RequestLockCleanupTest {
     void cancelOpenRequestsOfLockedUser_whenRequestPending_cancelsWithoutReleasingItems() {
         // given
         Request pending = request(3L, 100L, LOCKED_USER_ID, null, RequestStatus.PENDING);
-        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
+        when(requestRepository.findOpenForAccountCleanup(eq(LOCKED_USER_ID), eq(List.of()), any()))
                 .thenReturn(List.of(pending));
         when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of());
         itemOwnedBy(100L, OTHER_USER_ID);
@@ -167,7 +165,7 @@ class RequestLockCleanupTest {
     @DisplayName("Không có giao dịch đang mở thì trả 0 và không thông báo ai")
     void cancelOpenRequestsOfLockedUser_whenNothingOpen_returnsZero() {
         // given
-        when(requestRepository.findByReceiverIdAndStatusIn(eq(LOCKED_USER_ID), org.mockito.ArgumentMatchers.any()))
+        when(requestRepository.findOpenForAccountCleanup(eq(LOCKED_USER_ID), eq(List.of()), any()))
                 .thenReturn(List.of());
         when(itemQueryService.findItemIdsByDonor(LOCKED_USER_ID)).thenReturn(List.of());
 
