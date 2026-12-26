@@ -77,10 +77,6 @@ interface ComplaintListEnrichment {
 function reportCode(id: number) {
   return `HS-${id}`;
 }
-// Báo cáo Từ chối giao nhận (báo cáo bài kèm giao dịch): người báo đã bị trừ sao tự động nên không có ô phạt thêm (F7).
-const isRefusalReport = (report: ReportResponse) =>
-  report.targetType === 'ITEM' && report.reason === 'NOT_AS_DESCRIBED' && report.requestId != null;
-
 const concluded = (status: ReportStatus) => status === 'RESOLVED' || status === 'DISMISSED';
 const statusTones: Record<ReportStatus, string> = {
   OPEN: 'bg-warning-soft text-warning',
@@ -168,7 +164,9 @@ function reportedUserName(detail: AdminReportDetail) {
 function consequences(detail: AdminReportDetail) {
   const upheld = detail.report.status === 'RESOLVED';
   const parts = [
-    detail.starsDeducted > 0 ? `Trừ ${detail.starsDeducted} sao uy tín` : 'Không trừ sao',
+    detail.starsDeducted > 0
+      ? `Trừ ${detail.starsDeducted} sao uy tín${upheld ? '' : ' người báo'}`
+      : 'Không trừ sao',
   ];
   if (detail.report.targetType === 'ITEM') parts.push(upheld ? 'Ẩn bài đăng' : 'Không ẩn bài');
   if (detail.report.targetType === 'REQUEST') {
@@ -1262,7 +1260,7 @@ export function AdminComplaints() {
                             : 'Giao dịch đã hủy. Bài của bên vi phạm tiếp tục bị ẩn và hệ thống áp dụng mức phạt khi kết luận.'}
                         </Alert>
                       ) : null}
-                      {decision === 'DISMISS' && !detail.exchangeShippingTimeout && !isRefusalReport(detail.report) ? (
+                      {decision === 'DISMISS' && !detail.exchangeShippingTimeout ? (
                         <label className="flex items-center gap-2 text-sm">
                           <input
                             type="checkbox"
@@ -1301,7 +1299,9 @@ export function AdminComplaints() {
                       <p>
                         {decision === 'UPHOLD'
                           ? 'Hệ thống áp dụng chế tài theo loại hồ sơ và quy định hiện hành.'
-                          : 'Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.'}
+                          : deliberateFalse && !detail.exchangeShippingTimeout
+                            ? 'Hệ thống đóng hồ sơ và trừ 1 sao uy tín người báo vì báo cáo sai có chủ ý.'
+                            : 'Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.'}
                       </p>
                       {note.trim() && (
                         <p className="whitespace-pre-wrap break-words text-text-secondary">

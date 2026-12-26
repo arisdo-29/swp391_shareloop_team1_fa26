@@ -570,7 +570,7 @@ class ReportServiceTest {
     }
 
     @Test
-    void conclude_whenRefusalReportDismissed_reopensItemAndDeductsStarFromReporter() {
+    void conclude_whenRefusalReportDismissed_reopensItemWithoutPenalizingReporter() {
         // given
         Report report = Report.createRefusalReport(10L, 100L, 200L, 20L, "Máy không bật được", null);
         ReflectionTestUtils.setField(report, "id", 31L);
@@ -581,12 +581,12 @@ class ReportServiceTest {
         when(reputationService.canPost(20L)).thenReturn(true);
 
         // when
-        reportService.conclude(1L, 31L, new ConcludeReportRequest(ReportDecision.DISMISS, null));
+        var result = reportService.conclude(1L, 31L, new ConcludeReportRequest(ReportDecision.DISMISS, null));
 
-        // then: bài mở lại, người báo cáo chịu phạt như một vi phạm, bên bị báo cáo không bị trừ
+        // then
+        assertThat(result.starsDeducted()).isZero();
         verify(itemService).unhide(200L);
-        verify(reputationService).deductStar(eq(10L), eq(1), anyString());
-        verify(reputationService, never()).deductStar(eq(20L), any(Integer.class), any());
+        verify(reputationService, never()).deductStar(anyLong(), any(Integer.class), any());
         verify(requestService, never())
                 .resolveDisputedRequest(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any(), any());
     }

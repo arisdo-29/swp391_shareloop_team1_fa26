@@ -333,9 +333,16 @@ describe('AdminComplaints', () => {
     expect(await screen.findByText('Tài khoản mới')).toBeTruthy();
   });
 
-  it('F7: bác bỏ có ô Báo cáo sai có chủ ý, tích thì gửi cờ phạt, mặc định không gửi', async () => {
+  it('lịch sử bác báo cáo từ chối nhận đồ ghi rõ người báo bị trừ sao', async () => {
+    const { result } = await openDetail(
+      detail({ status: 'DISMISSED', requestId: 42 }, { starsDeducted: 1 }),
+    );
+    expect(rowValue(result, 'Hệ quả')).toBe('Trừ 1 sao uy tín người báo · Không ẩn bài');
+  });
+
+  it.each([false, true])('bác báo cáo từ chối nhận đồ, báo cáo sai có chủ ý là %s', async (deliberate) => {
     const { user, dialog, concludeButton } = await openPendingDetail(
-      detail({ status: 'OPEN' }, { ...pending }),
+      detail({ status: 'OPEN', requestId: 42 }, { ...pending }),
     );
     vi.mocked(reportApi.conclude).mockResolvedValue({} as never);
     await user.click(concludeButton);
@@ -344,13 +351,14 @@ describe('AdminComplaints', () => {
       name: /Báo cáo sai có chủ ý/,
     }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
-    await user.click(checkbox);
+    if (deliberate) await user.click(checkbox);
     await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+    expect(dialog.textContent).toContain(deliberate ? 'trừ 1 sao uy tín người báo' : 'giữ nguyên sao uy tín');
     await user.click(within(dialog).getByRole('button', { name: 'Xác nhận gửi' }));
 
     expect(reportApi.conclude).toHaveBeenCalledWith(
       expect.any(Number),
-      expect.objectContaining({ decision: 'DISMISS', deliberateFalseReport: true }),
+      expect.objectContaining({ decision: 'DISMISS', deliberateFalseReport: deliberate || undefined }),
     );
   });
 

@@ -1084,15 +1084,12 @@ public class ReportService {
             if (report.getTargetType() == TargetType.ITEM && report.getItemId() != null) {
                 reopenItemIfNoPendingReports(report.getItemId(), reportId, title);
             }
-            // F7: Admin tích "Báo cáo sai có chủ ý" (không áp cho Từ chối giao nhận vì đã tự trừ sao ở dưới)
             if (!exchangeShippingTimeout
-                    && !report.isRefusalReport()
                     && Boolean.TRUE.equals(request.deliberateFalseReport())
                     && reputationService != null) {
+                report.markReporterPenalized();
                 reputationService.deductStar(
-                        report.getReporterId(),
-                        1,
-                        note != null ? note : "Báo cáo sai có chủ ý" + about + ", bị trừ 1 sao uy tín");
+                        report.getReporterId(), 1, "Báo cáo sai có chủ ý" + about + ", bị trừ 1 sao uy tín");
                 if (activityLogService != null) {
                     activityLogService.log(
                             ActivityType.STARS.name(),
@@ -1102,13 +1099,6 @@ public class ReportService {
                             Map.of("reason", "DELIBERATE_FALSE_REPORT", "reporterId", report.getReporterId()),
                             "Báo cáo sai có chủ ý, trừ 1 sao người báo");
                 }
-            }
-            // GN-07: từ chối nhận không có cơ sở thì người báo cáo chịu cùng mức phạt như một vi phạm
-            if (report.isRefusalReport() && reputationService != null) {
-                reputationService.deductStar(
-                        report.getReporterId(),
-                        1,
-                        note != null ? note : "Từ chối nhận không có cơ sở, báo cáo bị bác bỏ" + about);
             }
         } else if (decision == ReportDecision.UPHOLD) {
             // GN-06: đề nghị huỷ không tố ai mà bên kia không đồng ý thì bên không đồng ý không bị trừ sao chỉ vì từ
@@ -1260,6 +1250,9 @@ public class ReportService {
         String result = decision == ReportDecision.UPHOLD
                 ? "đã được chấp thuận. Cảm ơn bạn đã giúp cộng đồng an toàn hơn."
                 : "đã được xem xét và chưa thấy vi phạm.";
+        if (decision == ReportDecision.DISMISS && report.getStarsDeducted() > 0) {
+            result += " Bạn bị trừ 1 sao uy tín vì báo cáo sai có chủ ý.";
+        }
         notificationService.notify(
                 report.getReporterId(),
                 "REPORT_CONCLUDED",

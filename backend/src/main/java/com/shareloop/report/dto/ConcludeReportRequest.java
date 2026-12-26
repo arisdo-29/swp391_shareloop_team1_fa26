@@ -21,7 +21,7 @@ public record ConcludeReportRequest(
 
         @Schema(
                 description =
-                        "Chỉ dùng khi bác bỏ: báo cáo sai có chủ ý thì trừ 1 sao người báo. Mặc định false. Báo cáo Từ chối giao nhận bỏ qua trường này vì đã tự trừ sao",
+                        "Khi bác báo cáo, kể cả từ chối giao nhận, chỉ trừ 1 sao người báo nếu xác định báo cáo sai có chủ ý. Mặc định không trừ sao. Bỏ qua cờ này khi quá hạn gửi hàng trao đổi.",
                 example = "false")
         Boolean deliberateFalseReport,
 
