@@ -1,6 +1,7 @@
 import { Select } from '../ui';
 import {
   itemChoiceConsequences,
+  itemChoiceLabel,
   itemChoiceLabels,
   type DisputeItemRow,
   type ItemChoice,
@@ -42,7 +43,7 @@ export function DisputeItemOutcomes({ rows, choices, onChange, disabled }: Dispu
               >
                 {(Object.keys(itemChoiceLabels) as ItemChoice[]).map((value) => (
                   <option key={value} value={value}>
-                    {value === 'REOPEN' && row.shipped ? 'Mở lại sau khi nhận lại món' : itemChoiceLabels[value]}
+                    {itemChoiceLabel(value, row.shipped)}
                   </option>
                 ))}
               </Select>

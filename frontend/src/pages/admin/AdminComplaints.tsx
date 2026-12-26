@@ -32,6 +32,7 @@ import { DisputeItemOutcomes } from '../../components/admin/DisputeItemOutcomes'
 import {
   defaultItemChoices,
   disputeItemRows,
+  itemChoiceLabel,
   type ItemChoice,
 } from '../../utils/disputeItemOutcomes';
 import { disputeReasonLabels } from '../../utils/disputeErrors';
@@ -158,6 +159,86 @@ function reportedUserName(detail: AdminReportDetail) {
   return detail.reportedUser
     ? (detail.reportedUser.fullName ?? 'Người dùng')
     : 'Không còn xác định được';
+}
+
+type Conclusion = Parameters<typeof reportApi.conclude>[1];
+
+function isRefusalReport(report: ReportResponse) {
+  return report.targetType === 'ITEM' && report.reason === 'NOT_AS_DESCRIBED' && report.requestId != null;
+}
+
+function penaltySummary(
+  detail: AdminReportDetail,
+  request: AdminRequestDetail | null,
+  input: Conclusion,
+  isCancelWithoutAccusation: boolean,
+) {
+  if (input.decision === 'DISMISS') {
+    if (input.deliberateFalseReport && !detail.exchangeShippingTimeout) {
+      const reporterName = detail.reporter.fullName?.trim();
+      return reporterName
+        ? `Hệ thống đóng hồ sơ và trừ 1 sao uy tín người báo (${reporterName}) vì báo cáo sai có chủ ý.`
+        : 'Hệ thống đóng hồ sơ và trừ 1 sao uy tín người báo vì báo cáo sai có chủ ý.';
+    }
+    return 'Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.';
+  }
+  if (input.penalizedUserId !== undefined) {
+    const party = request?.donor?.userId === input.penalizedUserId ? request.donor : request?.receiver;
+    return `Trừ 1 sao uy tín của ${party?.name ?? 'bên được chọn'}.`;
+  }
+  if (isCancelWithoutAccusation && request?.status === 'DISPUTED') {
+    return 'Không trừ sao ai.';
+  }
+  return `Trừ 1 sao uy tín của ${reportedUserName(detail)}.`;
+}
+
+function transactionSummary(
+  detail: AdminReportDetail,
+  request: AdminRequestDetail | null,
+  input: Conclusion,
+  reopenHours: number,
+  isCancelWithoutAccusation: boolean,
+) {
+  const upheld = input.decision === 'UPHOLD';
+  if (detail.exchangeShippingTimeout) {
+    return upheld
+      ? 'Giao dịch vẫn đã huỷ. Bài của bên vi phạm tiếp tục bị ẩn.'
+      : `Giao dịch vẫn đã huỷ. Bài của người bị báo cáo sẽ tự mở lại sau ${reopenHours} giờ nếu đủ điều kiện.`;
+  }
+  if (detail.report.targetType === 'ITEM') {
+    const item = upheld
+      ? detail.seriousReason
+        ? 'Ẩn bài đăng và các bài khác của người vi phạm.'
+        : 'Ẩn bài đăng.'
+      : 'Bài được mở lại nếu không còn báo cáo nào chờ.';
+    if (isRefusalReport(detail.report)) return `Giao dịch vẫn đã huỷ. ${item}`;
+    if (!detail.openTransactionPartnerName) return item;
+    return `${item} Giao dịch đang mở với ${detail.openTransactionPartnerName} ${upheld && detail.seriousReason ? 'sẽ bị huỷ' : 'vẫn tiếp tục'}.`;
+  }
+  if (detail.report.targetType !== 'REQUEST' || !request) return null;
+  if (request.status === 'COMPLETED') {
+    return upheld
+      ? 'Giao dịch vẫn hoàn tất. Thu hồi điểm người vi phạm đã nhận từ giao dịch này.'
+      : 'Giao dịch vẫn hoàn tất. Hai bên giữ nguyên điểm đã nhận.';
+  }
+  if (request.status === 'CANCELLED') return 'Giao dịch vẫn đã huỷ.';
+  if (request.status !== 'DISPUTED') return 'Giữ nguyên trạng thái giao dịch.';
+  if (upheld) return 'Giao dịch sẽ bị huỷ.';
+  if (
+    request.deliveryMethod === 'SHIPPING' &&
+    disputeItemRows(request).some((row) => row.legReceived === false)
+  ) {
+    return 'Giao dịch sẽ tiếp tục vì còn chiều giao hàng chưa được xác nhận đã nhận. Chưa cộng điểm.';
+  }
+  if (isCancelWithoutAccusation) {
+    return 'Giao dịch sẽ tiếp tục theo lịch đã chốt. Chưa cộng điểm.';
+  }
+  if (input.handoverVerified === false) {
+    return 'Chưa xác minh được giao nhận. Giao dịch sẽ tiếp tục và chưa cộng điểm.';
+  }
+  return input.handoverVerified
+    ? 'Đã xác minh giao nhận. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.'
+    : 'Đã nhận đủ các món. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.';
 }
 
 // Hệ quả của kết luận đã lưu, khớp với xử lý ở backend (ReportService.conclude).
@@ -1288,40 +1369,83 @@ export function AdminComplaints() {
                       </div>
                     </>
                   )}
-                  {decisionStep === 'confirm' && decision && (
-                    <div className="space-y-3 rounded-md border border-border bg-surface p-4">
-                      <p className="font-semibold">{decisionLabels[decision]}</p>
-                      {needsHandoverVerification && (
-                        <p>{handoverVerified
-                          ? 'Đã xác minh giao nhận. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.'
-                          : 'Chưa xác minh được giao nhận. Giao dịch sẽ tiếp tục và chưa cộng điểm.'}</p>
-                      )}
-                      <p>
-                        {decision === 'UPHOLD'
-                          ? 'Hệ thống áp dụng chế tài theo loại hồ sơ và quy định hiện hành.'
-                          : deliberateFalse && !detail.exchangeShippingTimeout
-                            ? 'Hệ thống đóng hồ sơ và trừ 1 sao uy tín người báo vì báo cáo sai có chủ ý.'
-                            : 'Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.'}
-                      </p>
-                      {note.trim() && (
-                        <p className="whitespace-pre-wrap break-words text-text-secondary">
-                          {note.trim()}
+                  {decisionStep === 'confirm' && decision && (() => {
+                    const previewInput: Conclusion = {
+                      decision,
+                      note: note.trim(),
+                      handoverVerified: needsHandoverVerification ? handoverVerified : undefined,
+                      deliberateFalseReport:
+                        decision === 'DISMISS' && deliberateFalse && !detail.exchangeShippingTimeout
+                          ? true
+                          : undefined,
+                      itemOutcomes:
+                        decision === 'UPHOLD' && requestDetail
+                          ? disputeItemRows(requestDetail).map((row) => ({
+                              itemId: row.itemId,
+                              choice: itemChoices[row.itemId] ?? 'REOPEN',
+                            }))
+                          : undefined,
+                      penalizedUserId:
+                        decision === 'UPHOLD' &&
+                        requestDetail &&
+                        isCancelWithoutAccusation &&
+                        penalizedUserId
+                          ? Number(penalizedUserId)
+                          : undefined,
+                    };
+                    const outcomeText = transactionSummary(
+                      detail,
+                      relatedRequestDetail,
+                      previewInput,
+                      reopenHours,
+                      isCancelWithoutAccusation,
+                    );
+                    const itemRows =
+                      decision === 'UPHOLD' && requestDetail ? disputeItemRows(requestDetail) : [];
+                    return (
+                      <div className="space-y-3 rounded-md border border-border bg-surface p-4">
+                        <p className="font-semibold">{decisionLabels[decision]}</p>
+                        <p>
+                          {penaltySummary(
+                            detail,
+                            relatedRequestDetail,
+                            previewInput,
+                            isCancelWithoutAccusation,
+                          )}
                         </p>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="outline"
-                          disabled={submitting}
-                          onClick={() => setDecisionStep('choose')}
-                        >
-                          Quay lại
-                        </Button>
-                        <Button disabled={submitting} onClick={() => void submit()}>
-                          {submitting ? 'Đang gửi…' : 'Xác nhận gửi'}
-                        </Button>
+                        {outcomeText && <p>{outcomeText}</p>}
+                        {itemRows.length > 0 && (
+                          <div className="space-y-1 text-sm">
+                            <p className="font-semibold">Cách xử lý từng món</p>
+                            <ul className="list-disc space-y-1 pl-5">
+                              {itemRows.map((row) => (
+                                <li key={row.itemId}>
+                                  {row.title}: {itemChoiceLabel(itemChoices[row.itemId] ?? 'REOPEN', row.shipped)}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {note.trim() && (
+                          <p className="whitespace-pre-wrap break-words text-text-secondary">
+                            {note.trim()}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            disabled={submitting}
+                            onClick={() => setDecisionStep('choose')}
+                          >
+                            Quay lại
+                          </Button>
+                          <Button disabled={submitting} onClick={() => void submit()}>
+                            {submitting ? 'Đang gửi…' : 'Xác nhận gửi'}
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </section>
               )}
             </div>

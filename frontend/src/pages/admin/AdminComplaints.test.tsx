@@ -663,4 +663,235 @@ describe('AdminComplaints kết luận từng món của giao dịch', () => {
       expect.objectContaining({ itemOutcomes: undefined }),
     );
   });
+
+  it('xem trước kết luận cập nhật đúng khi đổi từ báo cáo sai sang không phạt', async () => {
+    const { user, dialog, concludeButton } = await openPendingDetail(
+      detail({ status: 'OPEN', requestId: 42 }, { ...pending }),
+    );
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: 'Bác bỏ · Không có cơ sở' }));
+    const checkbox = within(dialog).getByRole('checkbox', { name: /Báo cáo sai có chủ ý/ });
+    await user.click(checkbox);
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain(
+      'Hệ thống đóng hồ sơ và trừ 1 sao uy tín người báo (Nguyễn Văn An) vì báo cáo sai có chủ ý.',
+    );
+    expect(dialog.textContent).toContain('Giao dịch vẫn đã huỷ.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Báo cáo sai có chủ ý/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain('Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.');
+    expect(dialog.textContent).toContain('Bài được mở lại nếu không còn báo cáo nào chờ.');
+  });
+
+  it('xem trước chấp thuận tranh chấp hiện trạng thái huỷ, người bị phạt và cách xử lý từng món', async () => {
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(disputedSwap);
+    const { user, dialog, concludeButton } = await openPendingDetail(requestReport);
+
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Chấp thuận/ }));
+    const outcomes = await within(dialog).findByTestId('dispute-item-outcomes');
+    await user.selectOptions(
+      within(outcomes).getByLabelText('Cách xử lý món Mũ bảo hiểm'),
+      'TRANSFERRED',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain('Trừ 1 sao uy tín của Trần Thị Bình.');
+    expect(dialog.textContent).toContain('Giao dịch sẽ bị huỷ.');
+    expect(dialog.textContent).toContain('Cách xử lý từng món');
+    expect(dialog.textContent).toContain('Máy ảnh: Ẩn');
+    expect(dialog.textContent).toContain('Mũ bảo hiểm: Đã đổi chủ');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+    await user.selectOptions(
+      within(dialog).getByLabelText('Cách xử lý món Mũ bảo hiểm'),
+      'REOPEN',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain('Mũ bảo hiểm: Mở lại');
+  });
+
+  it('xem trước bác khiếu nại gặp trực tiếp theo lựa chọn xác minh giao nhận', async () => {
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(disputedSwap);
+    const { user, dialog, concludeButton } = await openPendingDetail(requestReport);
+
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    await user.click(await within(dialog).findByRole('radio', { name: 'Đã xác minh giao nhận' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain(
+      'Đã xác minh giao nhận. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.',
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Chưa xác minh được giao nhận' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain(
+      'Chưa xác minh được giao nhận. Giao dịch sẽ tiếp tục và chưa cộng điểm.',
+    );
+  });
+
+  it('xem trước hồ sơ hết khung gửi và khiếu nại sau hoàn tất', async () => {
+    const timeoutDetail = detail(
+      { status: 'OPEN', requestId: 90 },
+      { ...pending, exchangeShippingTimeout: true },
+    );
+    const timeout = await openPendingDetail(timeoutDetail);
+    await timeout.user.click(timeout.concludeButton);
+    await timeout.user.click(within(timeout.dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    await timeout.user.click(
+      within(timeout.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(timeout.dialog.textContent).toContain('Hệ thống đóng hồ sơ và giữ nguyên sao uy tín.');
+    expect(timeout.dialog.textContent).toContain(
+      'Giao dịch vẫn đã huỷ. Bài của người bị báo cáo sẽ tự mở lại sau',
+    );
+    cleanup();
+
+    vi.mocked(adminRequestApi.detail).mockResolvedValue({
+      ...disputedSwap,
+      status: 'COMPLETED',
+    } as AdminRequestDetail);
+    const completed = await openPendingDetail(requestReport);
+    await completed.user.click(completed.concludeButton);
+    await completed.user.click(
+      within(completed.dialog).getByRole('radio', { name: /Chấp thuận/ }),
+    );
+    await completed.user.click(
+      within(completed.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(completed.dialog.textContent).toContain(
+      'Giao dịch vẫn hoàn tất. Thu hồi điểm người vi phạm đã nhận từ giao dịch này.',
+    );
+    cleanup();
+
+    const completedDismiss = await openPendingDetail(requestReport);
+    await completedDismiss.user.click(completedDismiss.concludeButton);
+    await completedDismiss.user.click(
+      within(completedDismiss.dialog).getByRole('radio', { name: /Bác bỏ/ }),
+    );
+    await completedDismiss.user.click(
+      within(completedDismiss.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(completedDismiss.dialog.textContent).toContain(
+      'Giao dịch vẫn hoàn tất. Hai bên giữ nguyên điểm đã nhận.',
+    );
+  });
+
+  it('xem trước hồ sơ hết khung gửi khi chấp thuận', async () => {
+    const timeoutDetail = detail(
+      { status: 'OPEN', requestId: 90 },
+      { ...pending, exchangeShippingTimeout: true },
+    );
+    const { user, dialog, concludeButton } = await openPendingDetail(timeoutDetail);
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Chấp thuận/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain('Trừ 1 sao uy tín của Trần Thị Bình.');
+    expect(dialog.textContent).toContain(
+      'Giao dịch vẫn đã huỷ. Bài của bên vi phạm tiếp tục bị ẩn.',
+    );
+  });
+
+  it('xem trước tranh chấp giao hàng: bác bỏ khi còn chiều chưa nhận, đã nhận đủ và chấp thuận món đã gửi', async () => {
+    const shippingUnreceived = {
+      ...disputedSwap,
+      deliveryMethod: 'SHIPPING',
+      shippingLegs: [
+        { leg: 1, shippedAt: '2026-11-21T08:00:00Z', receivedAt: null },
+        { leg: 2, shippedAt: null, receivedAt: null },
+      ],
+    } as unknown as AdminRequestDetail;
+
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(shippingUnreceived);
+    const partial = await openPendingDetail(requestReport);
+    await partial.user.click(partial.concludeButton);
+    await partial.user.click(within(partial.dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    await partial.user.click(
+      within(partial.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(partial.dialog.textContent).toContain(
+      'Giao dịch sẽ tiếp tục vì còn chiều giao hàng chưa được xác nhận đã nhận. Chưa cộng điểm.',
+    );
+
+    await partial.user.click(within(partial.dialog).getByRole('button', { name: 'Quay lại' }));
+    await partial.user.click(within(partial.dialog).getByRole('radio', { name: /Chấp thuận/ }));
+    const outcomes = await within(partial.dialog).findByTestId('dispute-item-outcomes');
+    await partial.user.selectOptions(
+      within(outcomes).getByLabelText('Cách xử lý món Máy ảnh'),
+      'REOPEN',
+    );
+    await partial.user.click(
+      within(partial.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(partial.dialog.textContent).toContain('Máy ảnh: Mở lại sau khi nhận lại món');
+    cleanup();
+
+    const shippingAllReceived = {
+      ...disputedSwap,
+      deliveryMethod: 'SHIPPING',
+      shippingLegs: [
+        { leg: 1, shippedAt: '2026-11-21T08:00:00Z', receivedAt: '2026-11-22T08:00:00Z' },
+        { leg: 2, shippedAt: '2026-11-21T09:00:00Z', receivedAt: '2026-11-22T09:00:00Z' },
+      ],
+    } as unknown as AdminRequestDetail;
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(shippingAllReceived);
+    const received = await openPendingDetail(requestReport);
+    await received.user.click(received.concludeButton);
+    await received.user.click(within(received.dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    await received.user.click(
+      within(received.dialog).getByRole('button', { name: 'Kiểm tra kết luận' }),
+    );
+    expect(received.dialog.textContent).toContain(
+      'Đã nhận đủ các món. Giao dịch sẽ hoàn tất và hai bên được cộng điểm.',
+    );
+  });
+
+  it('xem trước đề nghị huỷ không tố ai khi mặc định, chọn bên bị phạt và khi bác bỏ', async () => {
+    vi.mocked(adminRequestApi.detail).mockResolvedValue(disputedSwap);
+    const { user, dialog, concludeButton } = await openPendingDetail(cancelNotAccusing);
+
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Chấp thuận/ }));
+    await within(dialog).findByTestId('dispute-item-outcomes');
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+    expect(dialog.textContent).toContain('Không trừ sao ai.');
+    expect(dialog.textContent).toContain('Giao dịch sẽ bị huỷ.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+    await user.selectOptions(await within(dialog).findByLabelText(/Bên bị trừ 1 sao/), '3');
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+    expect(dialog.textContent).toContain('Trừ 1 sao uy tín của Trần Thị Bình.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }));
+    await user.click(within(dialog).getByRole('radio', { name: /Bác bỏ/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+    expect(dialog.textContent).toContain(
+      'Giao dịch sẽ tiếp tục theo lịch đã chốt. Chưa cộng điểm.',
+    );
+  });
+
+  it('xem trước báo cáo bài nghiêm trọng có giao dịch đang mở khi chấp thuận', async () => {
+    const seriousItem = detail(
+      { status: 'OPEN', targetType: 'ITEM' },
+      { ...pending, openTransactionPartnerName: 'Lê Văn Cường', seriousReason: true },
+    );
+    const { user, dialog, concludeButton } = await openPendingDetail(seriousItem);
+    await user.click(concludeButton);
+    await user.click(within(dialog).getByRole('radio', { name: /Chấp thuận/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Kiểm tra kết luận' }));
+
+    expect(dialog.textContent).toContain('Trừ 1 sao uy tín của Trần Thị Bình.');
+    expect(dialog.textContent).toContain(
+      'Ẩn bài đăng và các bài khác của người vi phạm. Giao dịch đang mở với Lê Văn Cường sẽ bị huỷ.',
+    );
+  });
 });

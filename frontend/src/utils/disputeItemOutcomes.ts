@@ -8,6 +8,10 @@ export const itemChoiceLabels: Record<ItemChoice, string> = {
   TRANSFERRED: 'Đã đổi chủ',
 };
 
+export function itemChoiceLabel(choice: ItemChoice, shipped?: boolean) {
+  return choice === 'REOPEN' && shipped ? 'Mở lại sau khi nhận lại món' : itemChoiceLabels[choice];
+}
+
 // Câu giải thích hậu quả của từng lựa chọn, hiện ngay dưới ô chọn.
 export const itemChoiceConsequences: Record<ItemChoice, string> = {
   REOPEN: 'Bài trở lại đang hiển thị để người khác xin.',
