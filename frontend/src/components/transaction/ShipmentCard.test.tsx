@@ -194,13 +194,18 @@ describe('ShipmentCard Trao đổi', () => {
   it('mở và đóng nút gửi theo khung giờ kể cả khi đang mở trang', () => {
     vi.useFakeTimers();
     try {
-      renderCard({ ...swapBase, exchangeShippingWindowStart: hoursFromNow(0.5), meetingTime: hoursFromNow(1) }, true);
+      renderCard({
+        ...swapBase, exchangeShippingWindowStart: hoursFromNow(0.5), meetingTime: hoursFromNow(1),
+        sendDeadlineAt: hoursFromNow(1),
+      }, true);
+      expect(screen.getByText(/rồi hãy gửi hàng/)).toBeTruthy();
       const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Đã gửi hàng' });
       expect(button.disabled).toBe(true);
-      act(() => vi.advanceTimersByTime(30 * 60_000 + 25));
+      act(() => vi.advanceTimersByTime(30 * 60_000));
       expect(button.disabled).toBe(false);
       act(() => vi.advanceTimersByTime(30 * 60_000));
       expect(button.disabled).toBe(true);
+      expect(screen.getByText(/Khung gửi đã đóng/)).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

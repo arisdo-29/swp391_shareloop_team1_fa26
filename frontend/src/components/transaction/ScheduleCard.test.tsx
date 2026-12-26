@@ -219,6 +219,28 @@ describe('ScheduleCard giao hàng', () => {
     );
   }
 
+  it('hiện hạn chốt và hai mốc gửi theo giờ Việt Nam, ưu tiên hạn chốt chung sớm hơn', () => {
+    const proposal = {
+      ...shippingRequest, type: 'SWAP' as const, offeredItemId: 77, meetingTime: '2030-01-02T03:00:00Z',
+    };
+    const view = render(card(proposal, true));
+    expect(screen.getByText('09:00 02/01/2030')).toBeTruthy();
+    expect(screen.getByText('09:30 02/01/2030')).toBeTruthy();
+    expect(screen.getByText('10:00 02/01/2030')).toBeTruthy();
+    view.rerender(card({ ...proposal, autoCancelAt: '2030-01-01T12:30:00Z' }, true));
+    expect(screen.getByText('19:30 01/01/2030')).toBeTruthy();
+    expect(screen.queryByText('09:00 02/01/2030')).toBeNull();
+  });
+
+  it('lịch đã chốt dùng giờ mở do máy chủ lưu', () => {
+    render(card({
+      ...shippingRequest, status: 'LOGISTICS_CONFIRMED', type: 'SWAP', offeredItemId: 77,
+      meetingTime: '2030-01-02T03:00:00Z', exchangeShippingWindowStart: '2030-01-02T02:45:00Z',
+    }, true));
+    expect(screen.getByText('09:45 02/01/2030')).toBeTruthy();
+    expect(screen.getByText('10:00 02/01/2030')).toBeTruthy();
+  });
+
   it('người nhận thấy nhãn Ngày gửi hàng dự kiến, ô địa chỉ của mình và không có ô địa điểm', () => {
     render(card(shippingRequest, false));
     expect(screen.getByLabelText(/Ngày gửi hàng dự kiến/)).toBeTruthy();
@@ -277,7 +299,8 @@ describe('ScheduleCard giao hàng', () => {
     fireEvent.change(time, { target: { value: `${day}T12:30` } });
     expect(screen.getAllByText(/Bạn chọn giúp một giờ trong khoảng/).length).toBeGreaterThan(0);
     fireEvent.change(time, { target: { value: `${day}T13:30` } });
-    expect(screen.getByText(/trong khung 13:00 đến 13:30/)).toBeTruthy();
+    expect(screen.getByText(/^13:00 /)).toBeTruthy();
+    expect(screen.getByText(/^13:30 /)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Gửi lại lịch gửi hàng' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(101, 9, expect.objectContaining({

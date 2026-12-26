@@ -12,7 +12,7 @@ import { SCHEDULE_SECTION_ID } from '../../utils/chatMessages';
 import { ReschedulePanel } from './ReschedulePanel';
 import { ownShippingAddress, partnerAddressProvided, partnerNeedsAddress, viewerNeedsOwnAddress } from '../../utils/shipping';
 import {
-  exchangeShippingWindowMinutes,
+  exchangeShippingTimes,
   hasConfirmedMeetingSchedule,
   validateExchangeShippingMeeting,
   maximumMeetingTimeValue,
@@ -105,9 +105,17 @@ function ScheduleSummary(props: ScheduleCardProps) {
     <>
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt className="label">{request.deliveryMethod === 'SHIPPING' ? 'Ngày gửi hàng dự kiến' : 'Thời gian'}</dt>
+          <dt className="label">{request.exchangeShippingWindowStart
+            ? 'Đóng khung gửi hàng'
+            : request.deliveryMethod === 'SHIPPING' ? 'Ngày gửi hàng dự kiến' : 'Thời gian'}</dt>
           <dd>{request.meetingTime ? formatDateTime(request.meetingTime) : 'Chưa có'}</dd>
         </div>
+        {request.exchangeShippingWindowStart && (
+          <div>
+            <dt className="label">Mở khung gửi hàng</dt>
+            <dd>{formatDateTime(request.exchangeShippingWindowStart)}</dd>
+          </div>
+        )}
         {request.deliveryMethod === 'SHIPPING' ? null : (
           <div>
             <dt className="label">Địa điểm</dt>
@@ -223,11 +231,7 @@ function ScheduleForm({
     ? validateLocalMeetingTime(meetingTime, now, maxDays, isExchangeShipping)
     : validateStoredMeetingTime(request.meetingTime, now));
   const shippingWindow = parsedTime && isExchangeShipping
-    ? {
-      start: toLocalMeetingTimeValue(new Date(parsedTime.getTime() - exchangeShippingWindowMinutes(config) * 60_000), true).slice(11),
-      end: meetingTime.slice(11),
-      date: formatDateTime(parsedTime.toISOString()).split(' ')[1],
-    }
+    ? exchangeShippingTimes(parsedTime, config, request.autoCancelAt)
     : null;
   const chooseMethod = (method: 'IN_PERSON' | 'SHIPPING') => {
     if (method === deliveryMethod) return;
@@ -420,7 +424,9 @@ function ScheduleForm({
             value={meetingTime}
             min={minimumMeetingTimeValue(now, isExchangeShipping)}
             max={maximumMeetingTimeValue(now, maxDays, isExchangeShipping)}
-            hint={`Chỉ hẹn trong vòng ${maxDays} ngày tới.`}
+            hint={isExchangeShipping
+              ? `Giờ bạn chọn là giờ đóng khung gửi. Chỉ hẹn trong vòng ${maxDays} ngày tới.`
+              : `Chỉ hẹn trong vòng ${maxDays} ngày tới.`}
             error={meetingTime ? (timeError ?? undefined) : undefined}
             disabled={submitting}
             onChange={(event) => {
@@ -452,14 +458,25 @@ function ScheduleForm({
       </div>
       {isExchangeShipping ? (
         <div className="space-y-2 rounded-md border border-border bg-surface-low p-3 text-sm text-text-secondary">
-          <h3 className="font-semibold text-text-primary">Một chút lưu ý để bạn yên tâm hơn</h3>
+          <h3 className="font-semibold text-text-primary">Khung gửi hàng theo giờ Việt Nam</h3>
+          {shippingWindow ? (
+            <dl className="space-y-1">
+              <div>
+                <dt className="inline font-semibold">Hai bên chốt lịch {shippingWindow.limitedByResponse ? 'trước' : 'chậm nhất lúc'} </dt>
+                <dd className="inline">{formatDateTime(shippingWindow.confirmBy.toISOString())}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Mở khung gửi </dt>
+                <dd className="inline">{formatDateTime(shippingWindow.opensAt.toISOString())}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Đóng khung gửi </dt>
+                <dd className="inline">{formatDateTime(shippingWindow.closesAt.toISOString())}</dd>
+              </div>
+            </dl>
+          ) : <p>Chọn giờ đóng khung để xem hạn chốt và giờ mở khung gửi.</p>}
           <ul className="list-disc space-y-1 pl-5">
-            <li>
-              {shippingWindow
-                ? `Bạn mang hàng ra bưu cục và gửi trong khung ${shippingWindow.start} đến ${shippingWindow.end} ngày ${shippingWindow.date} nhé.`
-                : 'Bạn chọn giờ hẹn để xem khung gửi hàng tại bưu cục nhé.'}
-              {' '}Đợi đúng khung giờ rồi hãy gửi, gửi sớm sẽ khó được bảo vệ khi có trục trặc.
-            </li>
+            <li>Cả hai cùng chờ khung mở rồi gửi hàng, đính kèm ảnh biên nhận và bấm Đã gửi hàng trước giờ đóng.</li>
             <li>Hãy chọn giao thường thay vì hỏa tốc, để còn thời gian thu hồi nếu cần.</li>
             <li>Hàng đã đến tay người nhận thì không thu hồi được. Phí thu hồi do người gửi trả.</li>
             <li>ShareLoop không vận chuyển và không bồi thường tiền hàng, phí gửi.</li>
