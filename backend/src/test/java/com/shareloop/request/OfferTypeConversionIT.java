@@ -1,7 +1,6 @@
 package com.shareloop.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -53,7 +51,7 @@ class OfferTypeConversionIT extends IntegrationTest {
     @Autowired
     ObjectMapper objectMapper;
 
-    @MockitoSpyBean
+    @Autowired
     ConfigService configService;
 
     @Autowired
@@ -245,7 +243,7 @@ class OfferTypeConversionIT extends IntegrationTest {
     }
 
     @Test
-    void selectReceiver_whenFeeIsZeroOrAlreadyPaid_skipsWalletDebit() throws Exception {
+    void selectReceiver_whenAlreadyPaid_skipsWalletDebit() throws Exception {
         long donorId = insertUser(DONOR_BALANCE);
         long receiverId = insertUser(0);
         long paidItem = insertItem(donorId, "GIVE", "APPROVED");
@@ -255,16 +253,7 @@ class OfferTypeConversionIT extends IntegrationTest {
         assertThat(paid.get("conversionFee").asInt()).isZero();
         selectWithFee(paid.get("id").asLong(), donorId, 0).andExpect(status().isOk());
         assertThat(queryCreditBalance(donorId)).isEqualTo(DONOR_BALANCE - postFee());
-
-        doReturn(0).when(configService).getInt(ConfigKey.POST_FEE);
-        long freeItem = insertItem(donorId, "GIVE", "APPROVED");
-        long anotherOffer = insertItem(receiverId, "GIVE", "APPROVED");
-        JsonNode free = createRequestViaApi(freeItem, receiverId, new CreateRequest(anotherOffer));
-        assertThat(free.get("conversionFee").asInt()).isZero();
-        selectWithFee(free.get("id").asLong(), donorId, 0).andExpect(status().isOk());
-        assertThat(creditService.getPostFeePaidByItem(List.of(freeItem))).isEmpty();
     }
-
     // ---------- Tiện ích hỗ trợ test ----------
 
     private int postFee() {

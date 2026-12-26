@@ -1034,6 +1034,20 @@ class RequestServiceTest {
     }
 
     @Test
+    void acceptOfferedItemInChat_whenFeeIsZero_convertsWithoutDebit() {
+        Request request = givenReservedGiveRequest();
+        givenOfferedItemAvailable(50L, 10L);
+        when(itemService.nextPostFee(20L, OfferType.SWAP, 1L)).thenReturn(0);
+        when(requestRepository.save(any(Request.class))).thenAnswer(i -> i.getArgument(0));
+
+        requestService.acceptOfferedItemInChat(101L, 20L, 50L, 0);
+
+        verify(creditService, never()).spend(anyLong(), org.mockito.ArgumentMatchers.anyInt(), any(), anyLong());
+        assertThat(request.getType()).isEqualTo("SWAP");
+        verify(itemService).reserve(50L);
+    }
+
+    @Test
     @DisplayName("acceptOfferedItemInChat: Người không phải chủ bài thì ném REQUEST_FORBIDDEN, không trừ tiền")
     void acceptOfferedItemInChat_whenNotDonor_throwsForbidden() {
         // given
