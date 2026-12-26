@@ -276,12 +276,24 @@ class RequestShippingTest {
     }
 
     @Test
+    void giftShipment_withoutReceipt_rejectsBeforeRecordingDispatch() {
+        Request request = shippingRequest(null, 0);
+        assertThat(expectError(() -> requestService.markShipped(REQUEST_ID, DONOR_ID, null))
+                        .getErrorCode())
+                .isEqualTo(RequestErrorCode.REQUEST_SHIPMENT_RECEIPT_REQUIRED);
+        assertThat(request.getDonorShippedAt()).isNull();
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.LOGISTICS_CONFIRMED);
+        verify(notificationService, never())
+                .notify(org.mockito.ArgumentMatchers.anyLong(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
     void markShipped_whenDonorShips_movesToAwaitingHandoverAndNotifiesReceiver() {
         // given
         Request request = shippingRequest(null, 0);
 
         // when
-        requestService.markShipped(REQUEST_ID, DONOR_ID, new ShipmentRequest(null));
+        requestService.markShipped(REQUEST_ID, DONOR_ID, new ShipmentRequest(List.of(42L)));
 
         // then
         assertThat(request.getStatus()).isEqualTo(RequestStatus.AWAITING_HANDOVER);
@@ -300,7 +312,7 @@ class RequestShippingTest {
         requestService.markShipped(REQUEST_ID, RECEIVER_ID, new ShipmentRequest(photos));
 
         assertThat(request.getReceiverShippedAt()).isNotNull();
-        verify(mediaService).attachPrivate(photos, RECEIVER_ID);
+        verify(mediaService).attachPrivateImages(photos, RECEIVER_ID);
     }
 
     @Test
@@ -444,7 +456,7 @@ class RequestShippingTest {
         assertThat(request.hasPendingCancelRequest()).isTrue();
 
         // when
-        requestService.markShipped(REQUEST_ID, DONOR_ID, new ShipmentRequest(null));
+        requestService.markShipped(REQUEST_ID, DONOR_ID, new ShipmentRequest(List.of(42L)));
 
         // then
         assertThat(request.hasPendingCancelRequest()).isFalse();
@@ -515,6 +527,7 @@ class RequestShippingTest {
         // given: Cho tặng, chiều 1 gửi 8 ngày trước
         Request request = shippingRequest(null, -9);
         request.markShipped(true, Instant.now().minus(8, ChronoUnit.DAYS));
+        request.recordGiftReceipt(request.getDonorShippedAt());
 
         // when
         requestService.autoReceiveShippingLegs(REQUEST_ID, Instant.now());

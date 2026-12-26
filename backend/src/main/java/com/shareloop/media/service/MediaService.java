@@ -119,6 +119,19 @@ public class MediaService {
         if (mediaIds != null) mediaIds.forEach(id -> requireMedia(id).makePrivate());
     }
 
+    /** Biên nhận phải là ảnh đã tải lên hợp lệ của chính người gửi. */
+    @Transactional
+    public void attachPrivateImages(List<Long> mediaIds, long userId) {
+        attachPrivate(mediaIds, userId);
+        for (Long mediaId : mediaIds) {
+            MediaFile file = requireMedia(mediaId);
+            if (!List.of("image/jpeg", "image/png", "image/webp").contains(file.getMimeType())
+                    || file.getSizeBytes() <= 0) {
+                throw new BusinessException(MediaErrorCode.MEDIA_INVALID_FILE);
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<Long> findAvailableEvidence(List<Long> mediaIds) {
         return repository.findAllById(mediaIds).stream()

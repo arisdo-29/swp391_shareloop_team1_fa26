@@ -111,7 +111,7 @@ describe('ShipmentCard Cho tặng', () => {
     expect(handlers.onUpdated).toHaveBeenCalledOnce();
   });
 
-  it('chủ bài xác nhận đã gửi hàng mà không cần nhập mã hoặc chọn ảnh', async () => {
+  it('chủ bài cho tặng phải chọn ảnh biên nhận trước khi xác nhận gửi', async () => {
     const user = userEvent.setup();
     const updated: RequestResponse = { ...giveBase, status: 'AWAITING_HANDOVER', donorShippedAt: hoursFromNow(0) };
     const markShipped = vi.spyOn(requestApi, 'markShipped').mockResolvedValue(updated);
@@ -120,11 +120,30 @@ describe('ShipmentCard Cho tặng', () => {
     await user.click(screen.getByRole('button', { name: 'Tôi đã gửi hàng' }));
     const dialog = screen.getByRole('dialog', { name: 'Tôi đã gửi hàng' });
     expect(within(dialog).queryByLabelText('Mã vận đơn')).toBeNull();
-    expect(within(dialog).getByLabelText('Ảnh minh chứng (không bắt buộc)')).toBeTruthy();
-    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận đã gửi' }));
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Xác nhận đã gửi' });
+    expect(confirm.disabled).toBe(true);
+    vi.spyOn(mediaApi, 'upload').mockResolvedValue({ mediaId: 42, url: '/api/v1/media/42' });
+    await user.upload(within(dialog).getByLabelText('Ảnh biên nhận (bắt buộc)'),
+      new File(['receipt'], 'bien-nhan.png', { type: 'image/png' }));
+    await user.click(confirm);
 
     await waitFor(() => expect(handlers.onUpdated).toHaveBeenCalledWith(updated));
-    expect(markShipped).toHaveBeenCalledExactlyOnceWith(101, 9, { mediaIds: undefined });
+    expect(markShipped).toHaveBeenCalledExactlyOnceWith(101, 9, { mediaIds: [42] });
+  });
+
+  it('chủ bài bổ sung biên nhận cho món đã gửi mà không báo gửi lần nữa', async () => {
+    const user = userEvent.setup();
+    const pending: RequestResponse = {
+      ...giveBase, status: 'AWAITING_HANDOVER', donorShippedAt: hoursFromNow(-24), giftReceiptRequired: true,
+    };
+    const supplement = vi.spyOn(requestApi, 'addGiftReceipt').mockResolvedValue({ ...pending, giftReceiptRequired: false });
+    vi.spyOn(mediaApi, 'upload').mockResolvedValue({ mediaId: 42, url: '/api/v1/media/42' });
+    renderCard(pending, true);
+    await user.click(screen.getByRole('button', { name: 'Bổ sung ảnh biên nhận' }));
+    await user.upload(screen.getByLabelText('Ảnh biên nhận (bắt buộc)'),
+      new File(['receipt'], 'bien-nhan.png', { type: 'image/png' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi biên nhận' }));
+    await waitFor(() => expect(supplement).toHaveBeenCalledExactlyOnceWith(101, 9, { mediaIds: [42] }));
   });
 });
 

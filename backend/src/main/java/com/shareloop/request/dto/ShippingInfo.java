@@ -19,7 +19,8 @@ public record ShippingInfo(
         Short exchangeShippingUnsentLeg,
         Instant donorItemReopenAt,
         Instant receiverItemReopenAt,
-        boolean awaitingShipmentReturn) {
+        boolean awaitingShipmentReturn,
+        boolean giftReceiptRequired) {
 
     public ShippingInfo(
             String receiverAddress,
@@ -39,6 +40,7 @@ public record ShippingInfo(
                 null,
                 null,
                 null,
+                false,
                 false);
     }
 

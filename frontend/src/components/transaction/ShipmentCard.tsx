@@ -142,7 +142,7 @@ export function ShipmentCard(props: ShipmentCardProps) {
           request={request}
           currentUserId={currentUserId}
           leg={shipDialogLeg}
-          receiptRequired={isExchange}
+          isExchange={isExchange}
           shippingOpen={shippingOpen}
           onClose={() => setShipDialogLeg(null)}
           onDone={(updated) => {
@@ -254,12 +254,20 @@ function LegBlock({
             {isExchange ? 'Đã gửi hàng' : 'Tôi đã gửi hàng'}
           </Button>
           <p className="text-xs leading-5 text-text-secondary">
-            {isExchange ? 'Bạn cần đính kèm ảnh biên nhận.' : 'Bạn có thể kèm ảnh biên nhận.'}
+            Bạn cần đính kèm ảnh biên nhận.
             {' '}{partnerName} sẽ được thông báo khi bạn xác nhận.
             {hasPendingCancel ? ' Nếu bên kia đã báo chưa nhận được hàng thì đề nghị huỷ của họ tự rút.' : ''}
           </p>
         </div>
       ) : null}
+      {leg.step === 'SHIPPED' && request.giftReceiptRequired && (
+        <div className="space-y-2">
+          <Alert tone="warning">Hệ thống chỉ tính hạn tự ghi nhận đã nhận hàng sau khi có ảnh biên nhận.</Alert>
+          {sends && (
+            <Button disabled={submitting} onClick={onShip}>Bổ sung ảnh biên nhận</Button>
+          )}
+        </div>
+      )}
       {sends && leg.step === 'SHIPPED' ? (
         <p className="text-xs leading-5 text-text-secondary">
           Đang chờ {partnerName} xác nhận đã nhận hàng.
@@ -354,7 +362,7 @@ function ShipDialog({
   request,
   currentUserId,
   leg,
-  receiptRequired,
+  isExchange,
   shippingOpen,
   onClose,
   onDone,
@@ -362,7 +370,7 @@ function ShipDialog({
   request: RequestResponse;
   currentUserId: number;
   leg: ShippingLeg;
-  receiptRequired: boolean;
+  isExchange: boolean;
   shippingOpen: boolean;
   onClose: () => void;
   onDone: (request: RequestResponse) => void;
@@ -371,7 +379,8 @@ function ShipDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const canSubmit = shippingOpen && (!receiptRequired || photos.length > 0);
+  const supplement = Boolean(request.giftReceiptRequired);
+  const canSubmit = shippingOpen && photos.length > 0;
   const submit = async () => {
     if (submitting || !canSubmit) return;
     setSubmitting(true);
@@ -379,11 +388,10 @@ function ShipDialog({
     try {
       const uploaded = await Promise.all(photos.map((file) => mediaApi.upload(file)));
       const mediaIds = uploaded.map((entry) => entry.mediaId);
-      onDone(
-        await requestApi.markShipped(request.id, currentUserId, {
-          mediaIds: mediaIds.length ? mediaIds : undefined,
-        }),
-      );
+      const updated = supplement
+        ? await requestApi.addGiftReceipt(request.id, currentUserId, { mediaIds })
+        : await requestApi.markShipped(request.id, currentUserId, { mediaIds });
+      onDone(updated);
     } catch (caught) {
       setError((caught as ApiError).message || 'Không gửi được thông tin gửi hàng. Vui lòng thử lại.');
     } finally {
@@ -394,19 +402,18 @@ function ShipDialog({
   return (
     <DialogFrame labelledBy="ship-title" busy={submitting} onClose={onClose}>
       <h2 id="ship-title" className="text-xl font-bold">
-        {receiptRequired ? 'Đã gửi hàng' : 'Tôi đã gửi hàng'}
+        {supplement ? 'Bổ sung ảnh biên nhận' : isExchange ? 'Đã gửi hàng' : 'Tôi đã gửi hàng'}
       </h2>
       <p className="mt-1 text-sm text-text-muted">{leg.itemTitle}</p>
       <p className="mt-3 text-sm leading-6 text-text-secondary">
-        {receiptRequired ? 'Bạn cần đính kèm ảnh biên nhận.' : 'Bạn có thể đính kèm ảnh biên nhận.'}
-        {' '}Chỉ hai bên và quản trị viên xem được ảnh.
+        Bạn cần đính kèm ảnh biên nhận. Chỉ hai bên và quản trị viên xem được ảnh.
       </p>
       <div className="mt-4">
         <ReportEvidenceField
           files={photos}
           onChange={setPhotos}
           disabled={submitting || !shippingOpen}
-          receiptRequired={receiptRequired}
+          receiptRequired
         />
       </div>
       {error ? (
@@ -419,7 +426,7 @@ function ShipDialog({
           Đóng
         </Button>
         <Button disabled={submitting || !canSubmit} onClick={() => void submit()}>
-          {submitting ? 'Đang gửi...' : 'Xác nhận đã gửi'}
+          {submitting ? 'Đang gửi...' : supplement ? 'Gửi biên nhận' : 'Xác nhận đã gửi'}
         </Button>
       </div>
     </DialogFrame>

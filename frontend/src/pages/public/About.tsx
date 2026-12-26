@@ -96,7 +96,7 @@ const giverSteps = (RULES: Rules) => [
   ],
   [
     'Giao và xác nhận đã giao',
-    `Giao xong, hai bên cùng bấm "Đã giao nhận xong" thì giao dịch hoàn tất, cả hai được cộng điểm tích luỹ. Một bên đã bấm mà bên kia im lặng ${RULES.autoConfirmDays} ngày và không có khiếu nại thì giao dịch tự hoàn tất. Giao hàng thì tính theo từng chiều: chiều đã gửi mà bên nhận im lặng ${RULES.autoConfirmDaysShipping} ngày kể từ lúc gửi thì tự ghi nhận đã nhận.`,
+    `Giao xong, hai bên cùng bấm "Đã giao nhận xong" thì giao dịch hoàn tất, cả hai được cộng điểm tích luỹ. Một bên đã bấm mà bên kia im lặng ${RULES.autoConfirmDays} ngày và không có khiếu nại thì giao dịch tự hoàn tất. Khi cho tặng qua giao hàng, hệ thống tính ${RULES.autoConfirmDaysShipping} ngày từ lúc nộp biên nhận. Nếu người nhận im lặng và không có khiếu nại, hệ thống tự ghi nhận đã nhận.`,
   ],
 ] as const;
 
@@ -141,7 +141,7 @@ const faqs = (RULES: Rules) => [
   ],
   [
     'Bên kia không bấm xác nhận thì sao?',
-    `Một bên đã bấm hoàn tất, bên kia im lặng ${RULES.autoConfirmDays} ngày (Giao hàng tính theo từng chiều, ${RULES.autoConfirmDaysShipping} ngày kể từ lúc gửi) và không có khiếu nại thì giao dịch tự hoàn tất, hệ thống nhắc bạn trước 24 giờ. Nếu bạn chưa nhận được đồ thì bấm "Giao nhận không thành công" để mở khiếu nại. Quá ${RULES.chatOpenDays} ngày từ lúc được chọn mà chưa chốt lịch thì giao dịch tự huỷ. Đã chốt lịch mà qua giờ hẹn ${RULES.confirmedStaleCancelDays} ngày vẫn chưa ai xác nhận thì cũng tự huỷ, không ai bị phạt.`,
+    `Một bên đã bấm hoàn tất, bên kia im lặng ${RULES.autoConfirmDays} ngày (Cho tặng qua giao hàng tính ${RULES.autoConfirmDaysShipping} ngày từ lúc nộp biên nhận) và không có khiếu nại thì giao dịch tự hoàn tất, hệ thống nhắc bạn trước 24 giờ. Nếu bạn chưa nhận được đồ thì bấm "Giao nhận không thành công" để mở khiếu nại. Quá ${RULES.chatOpenDays} ngày từ lúc được chọn mà chưa chốt lịch thì giao dịch tự huỷ. Đã chốt lịch mà qua giờ hẹn ${RULES.confirmedStaleCancelDays} ngày vẫn chưa ai xác nhận thì cũng tự huỷ, không ai bị phạt.`,
   ],
   [
     'Tôi có dời lịch được không?',
@@ -149,7 +149,7 @@ const faqs = (RULES: Rules) => [
   ],
   [
     'Giao hàng qua đơn vị vận chuyển hoạt động thế nào?',
-    `Mỗi bên tự nhập địa chỉ nhận hàng của mình, địa chỉ chỉ hiện cho bên kia sau khi chốt lịch. Cho tặng có một chiều, Trao đổi có hai chiều. Bên gửi bấm "Tôi đã gửi hàng" và có thể đính kèm ảnh biên nhận. Bên nhận bấm "Tôi đã nhận được hàng" sau khi hàng tới. Hạn gửi là ngày gửi dự kiến cộng ${RULES.shippingSendDeadlineDays} ngày. Quá hạn mà chưa gửi thì bên nhận có thể báo sự cố. Bên gửi có thể đồng ý huỷ, phản đối bằng cách bấm đã gửi hoặc chờ hết hạn phản hồi. ShareLoop không bồi thường tiền hàng hay phí gửi.`,
+    `Mỗi bên tự nhập địa chỉ nhận hàng của mình, địa chỉ chỉ hiện cho bên kia sau khi chốt lịch. Cho tặng có một chiều, Trao đổi có hai chiều. Bên gửi bấm "Tôi đã gửi hàng" và đính kèm ảnh biên nhận. Bên nhận bấm "Tôi đã nhận được hàng" sau khi hàng tới. Hạn gửi là ngày gửi dự kiến cộng ${RULES.shippingSendDeadlineDays} ngày. Quá hạn mà chưa gửi thì bên nhận có thể báo sự cố. Bên gửi có thể đồng ý huỷ, phản đối bằng cách bấm đã gửi hoặc chờ hết hạn phản hồi. ShareLoop không bồi thường tiền hàng hay phí gửi.`,
   ],
   [
     'Đồ nhận được không đúng mô tả thì sao?',

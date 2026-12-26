@@ -305,6 +305,67 @@ class RequestShippingIT extends IntegrationTest {
     }
 
     @Test
+    void giftShipment_rejectsMissingReceiptAndOtherUsersPhoto() throws Exception {
+        long donor = insertUser("Donor");
+        long receiver = insertUser("Receiver");
+        long id = createGiveShippingRequest(insertItem(donor, "GIVE"), donor, receiver);
+        mockMvc.perform(post("/api/v1/requests/{id}/shipment", id).header("Authorization", token(donor)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUEST_SHIPMENT_RECEIPT_REQUIRED"));
+        assertThat(shipStatus(id, donor, createReceipt(receiver))).isEqualTo(403);
+        assertThat(requestStatus(id)).isEqualTo("LOGISTICS_CONFIRMED");
+        assertThat(jdbc.queryForObject("SELECT donor_shipped_at FROM requests WHERE id = ?", Instant.class, id))
+                .isNull();
+    }
+
+    @Test
+    void giftShipment_withoutLegacyReceipt_waitsForProofAndStartsNewDeadline() throws Exception {
+        long donor = insertUser("Donor");
+        long receiver = insertUser("Receiver");
+        long id = createGiveShippingRequest(insertItem(donor, "GIVE"), donor, receiver);
+        jdbc.update(
+                "UPDATE requests SET status = 'AWAITING_HANDOVER', donor_shipped_at = now() - interval '8 days'"
+                        + " WHERE id = ?",
+                id);
+        deadlineJobService.autoReceiveShippingLegs(Instant.now());
+        assertThat(requestStatus(id)).isEqualTo("AWAITING_HANDOVER");
+        mockMvc.perform(get("/api/v1/requests/{id}", id).header("Authorization", token(receiver)))
+                .andExpect(jsonPath("$.giftReceiptRequired").value(true))
+                .andExpect(jsonPath("$.leg1AutoReceiveAt").doesNotExist());
+
+        long mediaId = createReceipt(donor);
+        mockMvc.perform(post("/api/v1/requests/{id}/shipment/receipt", id)
+                        .header("Authorization", token(receiver))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaIds\":[" + mediaId + "]}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/requests/{id}/shipment/receipt", id)
+                        .header("Authorization", token(donor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaIds\":[" + mediaId + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.giftReceiptRequired").value(false));
+        deadlineJobService.autoReceiveShippingLegs(Instant.now());
+        assertThat(requestStatus(id)).isEqualTo("AWAITING_HANDOVER");
+        mockMvc.perform(get("/api/v1/requests/{id}", id).header("Authorization", token(receiver)))
+                .andExpect(jsonPath("$.leg1AutoReceiveAt").isNotEmpty())
+                .andExpect(jsonPath("$.handoverMedia[0].mediaId").value(mediaId));
+        assertThat(jdbc.queryForObject("SELECT visibility FROM media_files WHERE id = ?", String.class, mediaId))
+                .isEqualTo("PRIVATE");
+    }
+
+    @Test
+    void giftShipment_recipientCanConfirmLegacyShipmentWithoutReceipt() throws Exception {
+        long donor = insertUser("Donor");
+        long receiver = insertUser("Receiver");
+        long id = createGiveShippingRequest(insertItem(donor, "GIVE"), donor, receiver);
+        jdbc.update("UPDATE requests SET status = 'AWAITING_HANDOVER', donor_shipped_at = now() WHERE id = ?", id);
+        mockMvc.perform(post("/api/v1/requests/{id}/confirm-handover", id).header("Authorization", token(receiver)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
     void shipment_whenSameSenderPostsTwiceAtTheSameTime_exactlyOneSucceeds() throws Exception {
         // given
         long donorId = insertUser("Donor");
@@ -313,8 +374,9 @@ class RequestShippingIT extends IntegrationTest {
         long requestId = createGiveShippingRequest(itemId, donorId, receiverId);
 
         // when
-        List<Integer> statuses =
-                runAtTheSameTime(() -> shipStatus(requestId, donorId), () -> shipStatus(requestId, donorId));
+        long receiptId = createReceipt(donorId);
+        List<Integer> statuses = runAtTheSameTime(
+                () -> shipStatus(requestId, donorId, receiptId), () -> shipStatus(requestId, donorId, receiptId));
 
         // then
         assertThat(statuses).containsExactlyInAnyOrder(200, 409);
@@ -328,7 +390,9 @@ class RequestShippingIT extends IntegrationTest {
         long itemId = insertItem(donorId, "GIVE");
         long requestId = createGiveShippingRequest(itemId, donorId, receiverId);
         ship(requestId, donorId);
-        jdbc.update("UPDATE requests SET donor_shipped_at = now() - interval '8 days' WHERE id = ?", requestId);
+        jdbc.update(
+                "UPDATE requests SET donor_shipped_at = now() - interval '8 days', gift_receipt_at = now() - interval '8 days' WHERE id = ?",
+                requestId);
 
         // when: chạy mọi việc nền của Giao hàng, các câu truy vấn đều phải chạy được trên PostgreSQL
         deadlineJobService.remindShipping(Instant.now());
@@ -420,10 +484,11 @@ class RequestShippingIT extends IntegrationTest {
         long itemId = insertItem(donorId, "GIVE");
         long requestId = createGiveShippingRequest(itemId, donorId, receiverId);
 
+        long receiptId = createReceipt(donorId);
         mockMvc.perform(post("/api/v1/requests/{id}/shipment", requestId)
                         .header("Authorization", token(donorId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"trackingCode\":\"LEGACY-CODE\"}"))
+                        .content("{\"trackingCode\":\"LEGACY-CODE\",\"mediaIds\":[" + receiptId + "]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.donorTrackingCode").doesNotHaveJsonPath());
 
@@ -509,19 +574,26 @@ class RequestShippingIT extends IntegrationTest {
                     "UPDATE requests SET meeting_time = now() + interval '10 minutes', "
                             + "exchange_shipping_window_start = now() - interval '20 minutes' WHERE id = ?",
                     requestId);
-            Long receiptId =
-                    jdbc.queryForObject("""
+        }
+        mockMvc.perform(shipment.contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaIds\":[" + createReceipt(userId) + "]}"))
+                .andExpect(status().isOk());
+    }
+
+    private long createReceipt(long userId) {
+        Long receiptId = jdbc.queryForObject("""
                     INSERT INTO media_files (storage_key, mime_type, size_bytes, created_by)
                     VALUES (?, 'image/jpeg', 4, ?) RETURNING id
                     """, Long.class, "test-shipping-receipt-" + SEQ.incrementAndGet(), userId);
-            receiptIds.add(receiptId);
-            shipment.contentType(MediaType.APPLICATION_JSON).content("{\"mediaIds\":[" + receiptId + "]}");
-        }
-        mockMvc.perform(shipment).andExpect(status().isOk());
+        receiptIds.add(receiptId);
+        return receiptId;
     }
 
-    private int shipStatus(long requestId, long userId) throws Exception {
-        return mockMvc.perform(post("/api/v1/requests/{id}/shipment", requestId).header("Authorization", token(userId)))
+    private int shipStatus(long requestId, long userId, long receiptId) throws Exception {
+        return mockMvc.perform(post("/api/v1/requests/{id}/shipment", requestId)
+                        .header("Authorization", token(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaIds\":[" + receiptId + "]}"))
                 .andReturn()
                 .getResponse()
                 .getStatus();
@@ -647,7 +719,9 @@ class RequestShippingIT extends IntegrationTest {
         long itemId = insertItem(donorId, "GIVE");
         long requestId = createGiveShippingRequest(itemId, donorId, receiverId);
         ship(requestId, donorId);
-        jdbc.update("UPDATE requests SET donor_shipped_at = now() - interval '8 days' WHERE id = ?", requestId);
+        jdbc.update(
+                "UPDATE requests SET donor_shipped_at = now() - interval '8 days', gift_receipt_at = now() - interval '8 days' WHERE id = ?",
+                requestId);
         insertEarlierReport(receiverId, itemId, donorId, requestId, reportStatus);
         if (resumedRecently) {
             jdbc.update("UPDATE requests SET resumed_at = now() WHERE id = ?", requestId);

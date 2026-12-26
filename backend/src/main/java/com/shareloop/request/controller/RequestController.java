@@ -226,7 +226,7 @@ public class RequestController {
         return requestService.withdrawCancelRequest(id, currentUserId);
     }
 
-    /** Người gửi báo đã gửi hàng cho chiều của mình, có thể kèm ảnh biên nhận (GN-12). */
+    /** Người gửi báo đã gửi hàng cho chiều của mình và đính kèm ảnh biên nhận. */
     @Operation(summary = "Báo đã gửi hàng")
     @PostMapping("/api/v1/requests/{id}/shipment")
     public RequestResponse markShipped(
@@ -234,6 +234,15 @@ public class RequestController {
             @CurrentUserId Long currentUserId,
             @Valid @RequestBody(required = false) ShipmentRequest request) {
         return requestService.markShipped(id, currentUserId, request);
+    }
+
+    @Operation(summary = "Bổ sung biên nhận cho món cho tặng đã gửi")
+    @PostMapping("/api/v1/requests/{id}/shipment/receipt")
+    public RequestResponse addGiftReceipt(
+            @PathVariable long id,
+            @CurrentUserId Long currentUserId,
+            @Valid @RequestBody(required = false) ShipmentRequest request) {
+        return requestService.addGiftReceipt(id, currentUserId, request);
     }
 
     /** Đề nghị dời lịch sau khi chốt, trước giờ hẹn (GN-11). Lịch cũ giữ nguyên cho tới khi bên kia đồng ý. */
