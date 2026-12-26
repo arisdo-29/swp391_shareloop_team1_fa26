@@ -704,6 +704,13 @@ class RequestServiceTest {
         assertThat(request.getDonorScheduleOkAt()).isNull();
         assertThat(request.getReceiverScheduleOkAt()).isNull();
         assertThat(request.getScheduleRevision()).isEqualTo(2);
+        when(requestRepository.findByIdForScheduleUpdate(101L)).thenReturn(Optional.of(request));
+        var stale = new ScheduleRequest("IN_PERSON", "Thư viện", Instant.now().plusSeconds(3600), true, null, 1L);
+        assertThatThrownBy(() -> requestService.updateSchedule(101L, 10L, stale))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(RequestErrorCode.REQUEST_SCHEDULE_CHANGED));
+        assertThat(request.getScheduleRevision()).isEqualTo(2);
     }
 
     @Test

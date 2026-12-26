@@ -262,11 +262,13 @@ Xem chi tiết thông tin của một yêu cầu giao dịch (F10, UC-26).
   "deliveryMethod": "IN_PERSON", // "IN_PERSON" hoặc "SHIPPING"
   "meetingPlace": "Cổng trường ĐH FPT",
   "meetingTime": "2026-10-20T10:00:00Z",
-  "agreeToWaiver": true // Bắt buộc cho cả IN_PERSON và SHIPPING
+  "agreeToWaiver": true, // Bắt buộc cho cả IN_PERSON và SHIPPING
+  "scheduleRevision": 0
 }
 ```
 
 - **Hành vi nghiệp vụ:**
+  - Gửi `scheduleRevision` của lịch đang xem. Chỉ đề xuất đầu tiên ở `RESERVED` với phiên bản 0 được phép bỏ trống trường này. Mỗi lần lưu thành công tăng phiên bản.
   - Request nếu đang `RESERVED` sẽ tự động chuyển sang `AWAITING_LOGISTICS`.
   - Nếu Request đã ở `LOGISTICS_CONFIRMED` trở lên thì bị khoá không cho sửa lịch (GN-03).
   - Thời gian hẹn phải ở tương lai.
@@ -280,6 +282,7 @@ Xem chi tiết thông tin của một yêu cầu giao dịch (F10, UC-26).
   - `403 REQUEST_FORBIDDEN`: Không phải thành viên tham gia giao dịch.
   - `404 REQUEST_NOT_FOUND`: Không tìm thấy yêu cầu.
   - `409 REQUEST_SCHEDULE_LOCKED`: Lịch hẹn đã chốt, không thể chỉnh sửa.
+  - `409 REQUEST_SCHEDULE_CHANGED`: Phiên bản cũ hoặc thiếu phiên bản khi đã có thay đổi. Tải lại lịch để xem trước khi gửi lại.
 
 ---
 

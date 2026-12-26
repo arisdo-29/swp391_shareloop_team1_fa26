@@ -125,6 +125,23 @@ describe('ScheduleCard waiver', () => {
     },
   );
 
+  it('tải lại lịch mới khi đề xuất từ tab cũ bị từ chối và không tự gửi lại', async () => {
+    const revised = { ...savedRequest, scheduleRevision: 2, meetingPlace: 'Thư viện' };
+    const onUpdated = vi.fn();
+    const update = vi.spyOn(requestApi, 'updateSchedule').mockRejectedValue({ code: 'REQUEST_SCHEDULE_CHANGED' });
+    const reload = vi.spyOn(requestApi, 'get').mockResolvedValue(revised);
+    render(
+      <ScheduleCard request={savedRequest} currentUserId={9} viewerIsDonor partnerName="Đối tác" onUpdated={onUpdated} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Giao hàng/ }));
+    fireEvent.click(waiverCheckbox());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại lịch gửi hàng' }));
+    expect(await screen.findByText(/Hãy xem lại thông tin mới trước khi xác nhận/)).toBeTruthy();
+    expect(update).toHaveBeenCalledExactlyOnceWith(101, 9, expect.objectContaining({ scheduleRevision: 1 }));
+    expect(reload).toHaveBeenCalledWith(101, 9);
+    expect(onUpdated).toHaveBeenCalledWith(revised);
+  });
+
   it('sends the waiver for the edited schedule when it is saved', async () => {
     const update = vi.spyOn(requestApi, 'updateSchedule').mockResolvedValue(savedRequest);
     render(scheduleCard(savedRequest));
@@ -135,6 +152,7 @@ describe('ScheduleCard waiver', () => {
     await waitFor(() =>
       // Luật mới (GN-12): Giao hàng không dùng địa điểm, chủ bài ở Cho tặng cũng không cần địa chỉ
       expect(update).toHaveBeenCalledWith(101, 9, {
+        scheduleRevision: 1,
         deliveryMethod: 'SHIPPING',
         meetingPlace: undefined,
         meetingTime: expect.any(String),

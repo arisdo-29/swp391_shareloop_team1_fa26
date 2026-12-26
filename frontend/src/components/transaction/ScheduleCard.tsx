@@ -255,64 +255,45 @@ function ScheduleForm({
     setError('');
   };
 
-  const saveSchedule = async () => {
-    if (!agreeToWaiver || submitting) return;
-
+  const submitSchedule = async () => {
+    if (submitting || waiting || requirements.length) return;
     const checkNow = new Date();
     const parsedMeetingTime = parseLocalMeetingTime(meetingTime, isExchangeShipping);
-    const validationError = placeError || addressError ||
+    const validationError =
       (isExchangeShipping && validateExchangeShippingMeeting(parsedMeetingTime, checkNow, config)) ||
-      validateLocalMeetingTime(meetingTime, checkNow, maxDays, isExchangeShipping);
+      (proposes
+        ? validateLocalMeetingTime(meetingTime, checkNow, maxDays, isExchangeShipping)
+        : validateStoredMeetingTime(request.meetingTime, checkNow));
     if (validationError || !parsedMeetingTime) {
       setNow(checkNow);
       setError(validationError || 'Thời gian giao nhận không hợp lệ.');
       return;
     }
-    setSubmitting(true);
-    setError('');
-    try {
-      onUpdated(
-        await requestApi.updateSchedule(request.id, currentUserId, {
-          deliveryMethod,
-          meetingPlace: isShipping ? undefined : meetingPlace.trim(),
-          meetingTime: parsedMeetingTime.toISOString(),
-          agreeToWaiver: true,
-          shippingAddress: needsOwnAddress ? shippingAddress.trim() : undefined,
-        }),
-      );
-    } catch (caught) {
-      setError(scheduleApiErrorMessage(caught, 'Không cập nhật được lịch giao nhận.'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
-  const confirmSchedule = async () => {
-    if (waiting || submitting || requirements.length) return;
-    const { scheduleRevision } = request;
-    const checkNow = new Date();
-    const validationError =
-      (isExchangeShipping && validateExchangeShippingMeeting(parsedTime, checkNow, config)) ||
-      validateStoredMeetingTime(request.meetingTime, checkNow);
-    if (validationError) {
-      setNow(checkNow);
-      setError(validationError);
-      return;
-    }
     setSubmitting(true);
     setError('');
     try {
+      const scheduleRevision = request.scheduleRevision ?? (request.status === 'RESERVED' ? 0 : undefined);
       if (scheduleRevision == null) {
         onScheduleChanged(await requestApi.get(request.id, currentUserId));
         return;
       }
-      onUpdated(
-        await requestApi.confirmLogistics(request.id, currentUserId, {
-          scheduleRevision,
-          agreeToWaiver,
-          shippingAddress: needsOwnAddress ? shippingAddress.trim() : undefined,
-        }),
-      );
+      const address = needsOwnAddress ? shippingAddress.trim() : undefined;
+      const updated = proposes
+        ? await requestApi.updateSchedule(request.id, currentUserId, {
+            scheduleRevision,
+            deliveryMethod,
+            meetingPlace: isShipping ? undefined : meetingPlace.trim(),
+            meetingTime: parsedMeetingTime.toISOString(),
+            agreeToWaiver: true,
+            shippingAddress: address,
+          })
+        : await requestApi.confirmLogistics(request.id, currentUserId, {
+            scheduleRevision,
+            agreeToWaiver,
+            shippingAddress: address,
+          });
+      onUpdated(updated);
     } catch (caught) {
       if ((caught as ApiError).code === 'REQUEST_SCHEDULE_CHANGED') {
         try {
@@ -322,7 +303,9 @@ function ScheduleForm({
         }
         return;
       }
-      setError(scheduleApiErrorMessage(caught, 'Không xác nhận được lịch giao nhận.'));
+      setError(scheduleApiErrorMessage(caught, proposes
+        ? 'Không cập nhật được lịch giao nhận.'
+        : 'Không xác nhận được lịch giao nhận.'));
     } finally {
       setSubmitting(false);
     }
@@ -494,7 +477,7 @@ function ScheduleForm({
       <div className="flex flex-wrap gap-2">
         <Button
           disabled={submitting || waiting || requirements.length > 0}
-          onClick={() => void (proposes ? saveSchedule() : confirmSchedule())}
+          onClick={() => void submitSchedule()}
         >
           {submitting ? 'Đang xử lý...' : primaryLabel}
         </Button>

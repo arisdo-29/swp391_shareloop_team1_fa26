@@ -122,6 +122,7 @@ export interface CreateRequestBody {
 }
 
 export interface ScheduleRequestBody {
+  scheduleRevision: number;
   deliveryMethod: 'IN_PERSON' | 'SHIPPING';
   // Giao hàng không dùng địa điểm, meetingTime là ngày gửi hàng dự kiến.
   meetingPlace?: string;
