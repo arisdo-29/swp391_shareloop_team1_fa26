@@ -64,7 +64,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -983,7 +982,7 @@ public class RequestService {
      */
     @Transactional
     public RequestResponse cancelTransaction(long requestId, long currentUserId, CancelTransactionRequest requestDto) {
-        Request request = loadRequest(requestId);
+        Request request = loadRequestForUpdate(requestId);
         ItemSnapshot item = loadItemSnapshot(request);
         boolean isDonor = requireParty(request, item, currentUserId);
         // DISPUTED vẫn có cạnh sang CANCELLED nhưng chỉ Admin phân xử mới được đi, nên chặn riêng ở đây
@@ -2531,18 +2530,10 @@ public class RequestService {
      */
     @Transactional
     public int cancelOpenRequestsOfLockedUser(long lockedUserId) {
-        Map<Long, Request> openRequests = new LinkedHashMap<>();
-        for (Request request : requestRepository.findByReceiverIdAndStatusIn(lockedUserId, LOCK_CANCEL_STATUSES)) {
-            openRequests.put(request.getId(), request);
-        }
         List<Long> ownItemIds = itemQueryService.findItemIdsByDonor(lockedUserId);
-        if (!ownItemIds.isEmpty()) {
-            for (Request request : requestRepository.findByItemIdInAndStatusIn(ownItemIds, LOCK_CANCEL_STATUSES)) {
-                openRequests.put(request.getId(), request);
-            }
-        }
-
-        for (Request request : openRequests.values()) {
+        List<Request> openRequests =
+                requestRepository.findOpenForAccountCleanup(lockedUserId, ownItemIds, LOCK_CANCEL_STATUSES);
+        for (Request request : openRequests) {
             cancelBecauseUserLocked(request, lockedUserId);
         }
         return openRequests.size();
@@ -2721,9 +2712,7 @@ public class RequestService {
      */
     @Transactional
     public RequestResponse cancelByAdmin(long requestId, long adminId, CancelTransactionRequest requestDto) {
-        Request request = requestRepository
-                .findById(requestId)
-                .orElseThrow(() -> new BusinessException(RequestErrorCode.REQUEST_NOT_FOUND));
+        Request request = loadRequestForUpdate(requestId);
         boolean cancellable = CANCELLABLE_TRANSACTION_STATUSES.contains(request.getStatus())
                 || request.getStatus() == RequestStatus.DISPUTED;
         if (!cancellable) {

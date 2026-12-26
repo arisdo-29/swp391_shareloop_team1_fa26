@@ -84,7 +84,7 @@ class RequestAdminCancelTest {
         Request request = new Request(1L, RECEIVER_ID, offeredItemId, offeredItemId == null ? "GIVE" : "SWAP");
         ReflectionTestUtils.setField(request, "id", REQUEST_ID);
         ReflectionTestUtils.setField(request, "status", status);
-        when(requestRepository.findById(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(requestRepository.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
         return request;
     }
 

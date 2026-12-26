@@ -268,7 +268,8 @@ public class RequestJobService {
     }
 
     private boolean autoConfirmInTransaction(long requestId, Instant cutoff, int autoConfirmDays, Instant now) {
-        Request request = requestRepository.findById(requestId).orElse(null);
+        // Danh sách ứng viên có thể đã cũ. Đọc lại dưới khoá trong transaction xử lý riêng của giao dịch.
+        Request request = requestRepository.findByIdForUpdate(requestId).orElse(null);
         if (request == null) {
             return false;
         }
@@ -276,7 +277,9 @@ public class RequestJobService {
         // Giao hàng tự hoàn tất theo từng chiều ở RequestDeadlineJobService (GN-12), việc này chỉ cho Gặp trực tiếp
         if (request.getStatus() != RequestStatus.AWAITING_HANDOVER
                 || request.isShipping()
-                || request.isResumedAfterMeeting()) {
+                || request.isResumedAfterMeeting()
+                || request.hasPendingCancelRequest()
+                || request.hasPendingReschedule()) {
             return false;
         }
 

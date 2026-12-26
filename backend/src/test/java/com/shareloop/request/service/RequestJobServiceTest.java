@@ -295,7 +295,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(301L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(301L)).thenReturn(Optional.of(request));
             when(itemQueryService.getSummary(1L)).thenReturn(new ItemSummary(1L, 20L, null, null));
 
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);
@@ -331,7 +331,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(305L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(305L)).thenReturn(Optional.of(request));
             when(itemQueryService.getSummary(1L)).thenReturn(new ItemSummary(1L, 20L, null, null));
 
             requestJobService.autoConfirmHandoverRequests(now);
@@ -375,8 +375,8 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(r1), List.of(r2), List.of());
-            when(requestRepository.findById(301L)).thenReturn(Optional.of(r1));
-            when(requestRepository.findById(302L)).thenReturn(Optional.of(r2));
+            when(requestRepository.findByIdForUpdate(301L)).thenReturn(Optional.of(r1));
+            when(requestRepository.findByIdForUpdate(302L)).thenReturn(Optional.of(r2));
             when(itemQueryService.getSummary(anyLong())).thenReturn(new ItemSummary(1L, 99L, null, null));
 
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);
@@ -402,7 +402,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(303L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(303L)).thenReturn(Optional.of(request));
             when(reportService.hasReportForRequest(303L)).thenReturn(true);
 
             // when
@@ -428,7 +428,7 @@ class RequestJobServiceTest {
             ReflectionTestUtils.setField(request, "donorHandoverAt", cutoff.minus(1, ChronoUnit.HOURS));
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(304L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(304L)).thenReturn(Optional.of(request));
 
             // when
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);
@@ -457,7 +457,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(302L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(302L)).thenReturn(Optional.of(request));
             when(itemQueryService.getSummary(1L)).thenReturn(new ItemSummary(1L, 20L, null, null));
 
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);
@@ -488,7 +488,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(cutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(303L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(303L)).thenReturn(Optional.of(request));
 
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);
 
@@ -525,7 +525,7 @@ class RequestJobServiceTest {
 
             when(requestRepository.findOverdueHandoverRequests(eq(inPersonCutoff), anyLong(), any(Pageable.class)))
                     .thenReturn(List.of(request), List.of());
-            when(requestRepository.findById(304L)).thenReturn(Optional.of(request));
+            when(requestRepository.findByIdForUpdate(304L)).thenReturn(Optional.of(request));
 
             // when
             int completedCount = requestJobService.autoConfirmHandoverRequests(now);

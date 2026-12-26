@@ -1508,7 +1508,7 @@ class RequestServiceTest {
         Request request = new Request(1L, 10L, null, "GIVE");
         org.springframework.test.util.ReflectionTestUtils.setField(request, "id", 101L);
         request.select(Instant.now());
-        when(requestRepository.findById(101L)).thenReturn(Optional.of(request));
+        when(requestRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(request));
         when(requestRepository.save(any(Request.class))).thenAnswer(inv -> inv.getArgument(0));
         doReturn(Optional.of(new RequestService.ItemSnapshot(20L, "GIVE", "RESERVED")))
                 .when(requestService)
@@ -1528,7 +1528,7 @@ class RequestServiceTest {
         Request request = new Request(1L, 10L, null, "GIVE");
         org.springframework.test.util.ReflectionTestUtils.setField(request, "id", 101L);
         request.select(Instant.now());
-        when(requestRepository.findById(101L)).thenReturn(Optional.of(request));
+        when(requestRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(request));
         when(requestRepository.save(any(Request.class))).thenAnswer(inv -> inv.getArgument(0));
         doReturn(Optional.of(new RequestService.ItemSnapshot(20L, "GIVE", "RESERVED")))
                 .when(requestService)
@@ -1549,7 +1549,7 @@ class RequestServiceTest {
         Request request = new Request(1L, 10L, null, "GIVE");
         org.springframework.test.util.ReflectionTestUtils.setField(request, "id", 101L);
         request.select(Instant.now());
-        when(requestRepository.findById(101L)).thenReturn(Optional.of(request));
+        when(requestRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(request));
         when(requestRepository.save(any(Request.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient()
                 .doReturn(Optional.of(new RequestService.ItemSnapshot(20L, "GIVE", "RESERVED")))

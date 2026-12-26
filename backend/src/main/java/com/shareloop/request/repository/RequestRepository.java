@@ -274,10 +274,17 @@ public interface RequestRepository extends JpaRepository<Request, Long> {
 
     List<Request> findByOfferedItemIdAndStatusIn(Long offeredItemId, Collection<RequestStatus> statuses);
 
-    /**
-     * Yêu cầu của một người nhận đang ở một trong các trạng thái cho trước (dọn dẹp khi khoá tài khoản).
-     */
-    List<Request> findByReceiverIdAndStatusIn(Long receiverId, Collection<RequestStatus> statuses);
+    /** Khoá theo thứ tự cố định, chỉ lấy các giao dịch còn mở khi dọn dẹp tài khoản bị khoá. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT r FROM Request r
+            WHERE r.status IN :statuses AND (r.receiverId = :userId OR r.itemId IN :itemIds)
+            ORDER BY r.id
+            """)
+    List<Request> findOpenForAccountCleanup(
+            @Param("userId") long userId,
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("statuses") Collection<RequestStatus> statuses);
 
     /**
      * Yêu cầu gửi tới một nhóm bài đăng đang ở một trong các trạng thái cho trước (dọn dẹp khi khoá chủ bài).
