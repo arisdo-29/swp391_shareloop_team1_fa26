@@ -84,11 +84,25 @@ export function exchangeShippingWindowMinutes(config: PublicConfig): number {
   return config.exchange_shipping_window_minutes ?? DEFAULT_PUBLIC_CONFIG.exchange_shipping_window_minutes;
 }
 
+export function exchangeShippingTimes(meeting: Date, config: PublicConfig, responseDeadline?: string | null) {
+  const close = meeting.getTime();
+  const lead = config.exchange_shipping_lead_minutes ?? DEFAULT_PUBLIC_CONFIG.exchange_shipping_lead_minutes;
+  const latestConfirmation = close - lead * MINUTE_MS;
+  const deadline = responseDeadline ? Date.parse(responseDeadline) : Number.NaN;
+  const limitedByResponse = Number.isFinite(deadline) && deadline <= latestConfirmation;
+  return {
+    confirmBy: new Date(limitedByResponse ? deadline : latestConfirmation),
+    limitedByResponse,
+    opensAt: new Date(close - exchangeShippingWindowMinutes(config) * MINUTE_MS),
+    closesAt: meeting,
+  };
+}
+
 export function validateExchangeShippingMeeting(meeting: Date | null, now: Date, config: PublicConfig): string | null {
   if (!meeting || Number.isNaN(meeting.getTime())) return null;
-  const lead = config.exchange_shipping_lead_minutes ?? DEFAULT_PUBLIC_CONFIG.exchange_shipping_lead_minutes;
-  if (meeting.getTime() < now.getTime() + lead * MINUTE_MS) {
-    return `Giờ hẹn hơi gấp rồi. Bạn chọn giờ cách hiện tại ít nhất ${lead === 60 ? '1 tiếng' : `${lead} phút`} để cả hai kịp chuẩn bị nhé.`;
+  if (now > exchangeShippingTimes(meeting, config).confirmBy) {
+    const lead = config.exchange_shipping_lead_minutes ?? DEFAULT_PUBLIC_CONFIG.exchange_shipping_lead_minutes;
+    return `Giờ đóng khung gửi phải cách hiện tại ít nhất ${lead} phút. Bạn chọn giờ muộn hơn nhé.`;
   }
   const window = exchangeShippingWindowMinutes(config);
   const local = new Date(meeting.getTime() + VIETNAM_OFFSET_MINUTES * MINUTE_MS);

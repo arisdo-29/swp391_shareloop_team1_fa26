@@ -8,6 +8,7 @@ import { isBeforeMeetingTime } from '../../utils/handoverOutcome';
 import { anyLegShipped } from '../../utils/shipping';
 import { usePublicConfig } from '../../utils/usePublicConfig';
 import {
+  exchangeShippingTimes,
   maximumMeetingTimeValue,
   minimumMeetingTimeValue,
   parseLocalMeetingTime,
@@ -67,9 +68,19 @@ export function ReschedulePanel({ request, currentUserId, partnerName, onUpdated
   const proposedText = request.rescheduleMeetingTime ? formatDateTime(request.rescheduleMeetingTime) : '';
   const placeText = request.rescheduleMeetingPlace ? ` tại ${request.rescheduleMeetingPlace}` : '';
   const deadline = request.rescheduleExpiresAt ? formatDeadline(request.rescheduleExpiresAt) : '';
+  const proposedWindow = request.offeredItemId && request.deliveryMethod === 'SHIPPING' && request.rescheduleMeetingTime
+    ? exchangeShippingTimes(new Date(request.rescheduleMeetingTime), config, request.rescheduleExpiresAt)
+    : null;
 
   return (
     <div className="space-y-3" data-testid="reschedule-panel">
+      {pending && proposedWindow && (
+        <p className="text-sm text-text-secondary">
+          Khung gửi mới theo giờ Việt Nam từ {formatDateTime(proposedWindow.opensAt.toISOString())} đến trước{' '}
+          {formatDateTime(proposedWindow.closesAt.toISOString())}. Chấp nhận {proposedWindow.limitedByResponse ? 'trước' : 'chậm nhất lúc'}{' '}
+          {formatDateTime(proposedWindow.confirmBy.toISOString())}.
+        </p>
+      )}
       {pending && proposerIsMe ? (
         <Alert tone="warning">
           Đang chờ {partnerName} phản hồi đề nghị dời lịch sang {proposedText}
@@ -152,6 +163,9 @@ function RescheduleDialog({
   const isShipping = request.deliveryMethod === 'SHIPPING';
   const isExchangeShipping = isShipping && Boolean(request.offeredItemId);
   const parsed = parseLocalMeetingTime(meetingTime, isExchangeShipping);
+  const newWindow = isExchangeShipping && parsed
+    ? exchangeShippingTimes(parsed, config, request.meetingTime)
+    : null;
   const timeError = meetingTime
     ? (isExchangeShipping && validateExchangeShippingMeeting(parsed, now, config)) ||
       validateLocalMeetingTime(meetingTime, now, config.meeting_max_days_ahead, isExchangeShipping)
@@ -197,11 +211,19 @@ function RescheduleDialog({
           value={meetingTime}
           min={minimumMeetingTimeValue(now, isExchangeShipping)}
           max={maximumMeetingTimeValue(now, config.meeting_max_days_ahead, isExchangeShipping)}
-          hint={`Chỉ hẹn trong vòng ${config.meeting_max_days_ahead} ngày tới.`}
+          hint={isExchangeShipping
+            ? `Giờ bạn chọn là giờ đóng khung gửi. Chỉ hẹn trong vòng ${config.meeting_max_days_ahead} ngày tới.`
+            : `Chỉ hẹn trong vòng ${config.meeting_max_days_ahead} ngày tới.`}
           error={meetingTime ? (timeError ?? undefined) : undefined}
           disabled={submitting}
           onChange={(event) => setMeetingTime(event.target.value)}
         />
+        {newWindow && (
+          <p className="text-sm text-text-secondary">
+            Khung gửi mới theo giờ Việt Nam từ {formatDateTime(newWindow.opensAt.toISOString())} đến trước{' '}
+            {formatDateTime(newWindow.closesAt.toISOString())}. Cả hai cần gửi và đính kèm ảnh biên nhận trong khung này.
+          </p>
+        )}
         {!isShipping ? (
           <Field
             label="Địa điểm mới (không bắt buộc)"

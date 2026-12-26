@@ -43,7 +43,8 @@ export function ShipmentCard(props: ShipmentCardProps) {
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
   const windowStart = request.exchangeShippingWindowStart ? Date.parse(request.exchangeShippingWindowStart) : null;
-  const windowEnd = windowStart !== null && request.meetingTime ? Date.parse(request.meetingTime) : null;
+  const closeTime = request.sendDeadlineAt ?? request.meetingTime;
+  const windowEnd = windowStart !== null && closeTime ? Date.parse(closeTime) : null;
   useEffect(() => {
     const current = Date.now();
     setNow(current);
@@ -253,6 +254,13 @@ function LegBlock({
           <Button disabled={submitting || !shippingOpen} onClick={onShip}>
             {isExchange ? 'Đã gửi hàng' : 'Tôi đã gửi hàng'}
           </Button>
+          {request.exchangeShippingWindowStart && !shippingOpen && (
+            <Alert tone="warning">
+              {Date.now() < Date.parse(request.exchangeShippingWindowStart)
+                ? `Chờ đến ${formatDateTime(request.exchangeShippingWindowStart)} rồi hãy gửi hàng. Cả hai cần đính kèm ảnh biên nhận trước khi khung đóng.`
+                : 'Khung gửi đã đóng. Bạn không thể xác nhận gửi hàng lúc này.'}
+            </Alert>
+          )}
           <p className="text-xs leading-5 text-text-secondary">
             Bạn cần đính kèm ảnh biên nhận.
             {' '}{partnerName} sẽ được thông báo khi bạn xác nhận.

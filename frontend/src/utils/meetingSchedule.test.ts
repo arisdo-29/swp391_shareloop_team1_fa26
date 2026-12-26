@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  exchangeShippingTimes,
   minimumMeetingTimeValue,
   parseLocalMeetingTime,
   scheduleApiErrorMessage,
@@ -8,9 +9,18 @@ import {
   validateStoredMeetingTime,
 } from './meetingSchedule';
 
+import { DEFAULT_PUBLIC_CONFIG } from '../services/publicConfigApi';
+
 const now = new Date(2026, 9, 22, 10, 30, 0, 0);
 
 describe('meetingSchedule', () => {
+  it('tính hạn chốt và giờ mở theo cấu hình mới khi đổi giờ đóng khung', () => {
+    const config = { ...DEFAULT_PUBLIC_CONFIG, exchange_shipping_window_minutes: 15, exchange_shipping_lead_minutes: 45 };
+    const window = exchangeShippingTimes(new Date('2030-01-02T03:00:00Z'), config);
+    expect(window.confirmBy.toISOString()).toBe('2030-01-02T02:15:00.000Z');
+    expect(window.opensAt.toISOString()).toBe('2030-01-02T02:45:00.000Z');
+    expect(window.closesAt.toISOString()).toBe('2030-01-02T03:00:00.000Z');
+  });
   it('từ chối ngày hôm qua, giờ đã qua và giờ bằng hiện tại', () => {
     expect(validateLocalMeetingTime('2026-10-21T15:00', now)).toMatch(/sau thời điểm hiện tại/);
     expect(validateLocalMeetingTime('2026-10-22T10:29', now)).toMatch(/sau thời điểm hiện tại/);
