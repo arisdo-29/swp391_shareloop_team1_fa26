@@ -317,6 +317,10 @@ public class Report extends BaseEntity {
         }
     }
 
+    public void markReporterPenalized() {
+        this.starsDeducted = 1;
+    }
+
     /** Khiếu nại được chấp thuận nhưng Admin quyết không trừ sao ai (đề nghị huỷ không tố ai). */
     public void markNoStarsDeducted() {
         this.starsDeducted = 0;

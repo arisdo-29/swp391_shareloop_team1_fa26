@@ -191,8 +191,7 @@ reason, evidenceMediaIds)`. Listener trong module report (`@EventListener`, ch�
   và trong danh sách báo cáo đã gửi của người từ chối (mục Hoạt động, nhóm báo cáo).
 - Admin kết luận như báo cáo bài thường (mục 4), giao dịch **không đổi** (vẫn `CANCELLED`, không cộng điểm tích luỹ):
   - `UPHOLD`: trừ 1 sao uy tín của chủ món bị từ chối, món giữ ẩn.
-  - `DISMISS`: mở lại món (luật BC-04 như báo cáo bài thường) và **trừ 1 sao uy tín của người báo cáo**. Hệ thống chưa có
-    luật riêng cho báo cáo sai nên dùng cùng mức của một vi phạm.
+  - `DISMISS` mở lại món theo BC-04. Người báo giữ nguyên sao trừ khi Admin xác nhận báo cáo sai có chủ ý qua `deliberateFalseReport`. Khi đó hệ thống trừ 1 sao và ghi `starsDeducted = 1`.
 - `RequestService` đọc báo cáo này qua `findRefusalReportsForRequests(requestIds, viewerId)` để trả `refusalReport` trong
   `RequestResponse` (xem `request.md`), tách khỏi `disputes`.
 
@@ -628,7 +627,7 @@ Admin kết luận báo cáo bài hoặc người dùng thì người báo nhậ
 
 ## Phạt báo sai và kiểm lý do theo loại (F7)
 
-- `POST /admin/reports/{id}/conclude` nhận thêm `deliberateFalseReport` (boolean, mặc định `false`). Bác bỏ mà tích cờ này thì trừ 1 sao người báo (`TRUST_STARS_DEDUCTED`) và ghi nhật ký `STARS`. Báo cáo "Từ chối giao nhận" bỏ qua cờ vì người báo đã bị trừ sao tự động.
+- `POST /admin/reports/{id}/conclude` nhận thêm `deliberateFalseReport` (boolean, mặc định `false`). Khi bác bỏ, kể cả báo cáo từ chối giao nhận, chọn cờ này sẽ trừ 1 sao người báo (`TRUST_STARS_DEDUCTED`) và ghi nhật ký `STARS`. Báo cáo quá hạn gửi hàng trao đổi bỏ qua cờ này.
 - `POST /reports` kiểm lý do theo loại đối tượng, sai trả `400 REPORT_REASON_NOT_ALLOWED` ("Lý do không phù hợp với loại báo cáo"). Bài (`ITEM`): `NOT_AS_DESCRIBED`, `COUNTERFEIT`, `PROHIBITED_ITEM`, `OTHER`. Người dùng (`USER`): `NO_SHOW`, `WRONG_CONTACT_INFO`, `HARASSMENT`, `OTHER`. Giao dịch (`REQUEST`): `NOT_AS_DESCRIBED`, `COUNTERFEIT`, `NO_SHOW`, `WRONG_CONTACT_INFO`, `HARASSMENT`, `OTHER`. Bảng này nằm ở `ReportReason.allowedFor` và khớp `reportReasonsByTarget` ở frontend.
 - `WRONG_CONTACT_INFO` với người dùng chỉ báo được khi hai người từng có giao dịch đã chốt lịch (`contact_revealed_at` khác null), nếu không trả `400 REPORT_CONTACT_REASON_NOT_ALLOWED`.
 

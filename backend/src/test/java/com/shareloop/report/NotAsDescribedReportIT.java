@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -243,22 +245,28 @@ class NotAsDescribedReportIT extends IntegrationTest {
         assertThat(totalPointsOf(receiverId)).isZero();
     }
 
-    @Test
-    void conclude_whenAdminDismisses_reopensItemPenalizesReporterAndStaysCancelled() throws Exception {
-        // given
+    @ParameterizedTest
+    @CsvSource({"GIVE, false", "GIVE, true", "SWAP, false", "SWAP, true"})
+    void conclude_whenAdminDismisses_penalizesOnlyDeliberateFalseReports(String offerType, boolean deliberate)
+            throws Exception {
         long donorId = insertUser("Donor");
         long receiverId = insertUser("Receiver");
         long adminId = insertUser("Admin");
-        long itemId = insertItem(donorId, "GIVE");
-        long requestId = createLogisticsConfirmedRequest(itemId, null, donorId, receiverId);
+        long itemId = insertItem(donorId, offerType);
+        Long offeredItemId = "SWAP".equals(offerType) ? insertItem(receiverId, "GIVE") : null;
+        long requestId = createLogisticsConfirmedRequest(itemId, offeredItemId, donorId, receiverId);
         refuse(requestId, receiverId);
 
-        // when
-        conclude(reportIdOf(requestId), adminId, "DISMISS");
+        long reportId = reportIdOf(requestId);
+        String body = "{\"decision\":\"DISMISS\",\"deliberateFalseReport\":" + deliberate + "}";
+        int deducted = deliberate ? 1 : 0;
+        concludeRaw(reportId, adminId, body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.starsDeducted").value(deducted));
+        concludeRaw(reportId, adminId, body).andExpect(status().isConflict());
 
-        // then
         assertThat(itemActiveOf(itemId)).isTrue();
-        assertThat(trustStarsOf(receiverId)).isEqualTo(4);
+        assertThat(trustStarsOf(receiverId)).isEqualTo(5 - deducted);
         assertThat(trustStarsOf(donorId)).isEqualTo(5);
         assertThat(statusOf(requestId)).isEqualTo("CANCELLED");
         assertThat(totalPointsOf(donorId)).isZero();
@@ -331,13 +339,15 @@ class NotAsDescribedReportIT extends IntegrationTest {
     }
 
     private void conclude(long reportId, long adminId, String decision) throws Exception {
-        mockMvc.perform(post("/api/v1/admin/reports/{reportId}/conclude", reportId)
-                        .header("Authorization", "Bearer " + jwtService.issue(adminId, true))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"decision\":\"" + decision + "\"}"))
-                .andExpect(status().isOk());
+        concludeRaw(reportId, adminId, "{\"decision\":\"" + decision + "\"}").andExpect(status().isOk());
     }
 
+    private ResultActions concludeRaw(long reportId, long adminId, String body) throws Exception {
+        return mockMvc.perform(post("/api/v1/admin/reports/{reportId}/conclude", reportId)
+                .header("Authorization", "Bearer " + jwtService.issue(adminId, true))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
     /** Đi qua API: gửi yêu cầu (kèm món đổi nếu có), chọn người nhận, chốt lịch, xác nhận hậu cần. */
     private long createLogisticsConfirmedRequest(long itemId, Long offeredItemId, long donorId, long receiverId)
             throws Exception {
